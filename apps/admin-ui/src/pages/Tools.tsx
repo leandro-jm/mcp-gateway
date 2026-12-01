@@ -45,7 +45,7 @@ export function ToolsPage() {
 
   return (
     <>
-      <PageHeader title={t('tools.title')} right={<LivePill value={enabled.data?.total ?? 0} label={t('tools.liveLabel')} />} />
+      <PageHeader title={t('tools.title')} help={t('tools.help')} right={<LivePill value={enabled.data?.total ?? 0} label={t('tools.liveLabel')} />} />
       <Tabs<Tab>
         tabs={[
           { id: 'list', label: t('common.list'), icon: <List size={20} /> },

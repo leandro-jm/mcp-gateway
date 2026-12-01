@@ -53,7 +53,7 @@ export function SourcesPage() {
 
   return (
     <>
-      <PageHeader title={t('sources.title')} right={<LivePill value={sources.data?.total ?? 0} label={t('sources.liveLabel')} />} />
+      <PageHeader title={t('sources.title')} help={t('sources.help')} right={<LivePill value={sources.data?.total ?? 0} label={t('sources.liveLabel')} />} />
       <Tabs<Tab>
         tabs={[
           { id: 'list', label: t('common.list'), icon: <List size={20} /> },
@@ -189,7 +189,7 @@ function SourceDrawer({ source, credentials, canEdit, onSaved, onClose }: { sour
   const credential = credentials.find((c) => c.id === source.credentialId);
   const meta = source.importMeta;
   return (
-    <Drawer
+    <Drawer help={t('sources.drawerHelp')} helpTitle={t('sources.drawerHelpTitle')}
       title={source.name}
       subtitle={<span className="mono muted">{source.baseUrl}</span>}
       actions={

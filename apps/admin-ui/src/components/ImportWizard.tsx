@@ -128,7 +128,7 @@ export function ImportWizard({ credentials, sources, onClose, onImported }: { cr
   const { rows: opRows, pager: opPager } = usePagination(data?.operations ?? [], { reset: preview.submittedAt, compact: true });
 
   return (
-    <Drawer title={t('import.title')} subtitle={<span className="muted">{t(step === 'input' ? 'import.stepInput' : step === 'preview' ? 'import.stepPreview' : 'import.stepTarget')}</span>} onClose={onClose}>
+    <Drawer help={t('import.help')} title={t('import.title')} subtitle={<span className="muted">{t(step === 'input' ? 'import.stepInput' : step === 'preview' ? 'import.stepPreview' : 'import.stepTarget')}</span>} onClose={onClose}>
       <div className="drawer-body stack" data-testid="import-wizard">
         {step === 'input' && (
           <>

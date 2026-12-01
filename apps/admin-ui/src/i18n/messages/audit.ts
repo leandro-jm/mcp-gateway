@@ -18,6 +18,8 @@ export const audit = defineMessages('audit', {
     'audit.colLatency': 'Latency',
     'audit.colPii': 'PII',
     'audit.colSaved': 'Saved',
+    // help popovers
+    'audit.help': "The audit trail of the gateway: every tool call and every denied decision, with when, subject, client, tool, decision, HTTP status, latency, PII redacted and bytes saved. Personal data never appears in clear text.\n\nFilter by tool, client, action, decision and period, and open an event to see the full explanation of the call.",
   },
   'pt-BR': {
     'audit.title': 'Audit',
@@ -35,6 +37,8 @@ export const audit = defineMessages('audit', {
     'audit.colLatency': 'Latência',
     'audit.colPii': 'PII',
     'audit.colSaved': 'Poupado',
+    // help popovers
+    'audit.help': "A trilha de auditoria do gateway: toda chamada de tool e toda decisão negada, com quando, sujeito, cliente, tool, decisão, status HTTP, latência, PII redigida e bytes economizados. Dados pessoais nunca aparecem em texto claro.\n\nFiltre por tool, cliente, ação, decisão e período, e abra um evento para ver a explicação completa da chamada.",
   },
   es: {
     'audit.title': 'Auditoría',
@@ -52,5 +56,7 @@ export const audit = defineMessages('audit', {
     'audit.colLatency': 'Latencia',
     'audit.colPii': 'PII',
     'audit.colSaved': 'Ahorrado',
+    // help popovers
+    'audit.help': "El registro de auditoría del gateway: cada llamada a una tool y cada decisión denegada, con cuándo, sujeto, cliente, tool, decisión, estado HTTP, latencia, PII redactada y bytes ahorrados. Los datos personales nunca aparecen en texto claro.\n\nFiltra por tool, cliente, acción, decisión y período, y abre un evento para ver la explicación completa de la llamada.",
   },
 });

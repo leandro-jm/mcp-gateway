@@ -100,6 +100,8 @@ export const observability = defineMessages('observability', {
     'observability.connectText': 'Connect Claude (or any MCP client) to the observability MCP and ask, for example, "why did this tool fail more this week?".',
     'observability.connectRole': 'Requires a token of a user with the gateway-admin or analytics-reader role.',
     'observability.unknown': 'unknown',
+    // help popovers
+    'observability.help': "What agents do through the gateway, in four views. Operations: volume, errors, latency and the overhead the gateway adds. Tools: usage, enabled tools never used, drift impact and adoption per agent. Security: denials, redactions and the LGPD data subject lookup. FinOps: context and tokens saved.\n\nEverything comes from one event per call, with no payloads or free text. Pick the period at the top and click charts to filter the tables.",
   },
   'pt-BR': {
     'observability.title': 'Observabilidade',
@@ -199,6 +201,8 @@ export const observability = defineMessages('observability', {
     'observability.connectText': 'Conecte o Claude (ou qualquer cliente MCP) ao MCP de observabilidade e pergunte, por exemplo, "por que esta tool falhou mais esta semana?".',
     'observability.connectRole': 'Exige um token de um usuário com o papel gateway-admin ou analytics-reader.',
     'observability.unknown': 'desconhecido',
+    // help popovers
+    'observability.help': "O que os agentes fazem pelo gateway, em quatro visões. Operação: volume, erros, latência e o overhead que o gateway adiciona. Tools: uso, tools habilitadas nunca usadas, impacto de drift e adoção por agente. Segurança: negações, redações e a consulta de titular da LGPD. FinOps: contexto e tokens economizados.\n\nTudo vem de um único evento por chamada, sem payloads nem texto livre. Escolha o período no topo e clique nos gráficos para filtrar as tabelas.",
   },
   es: {
     'observability.title': 'Observabilidad',
@@ -298,5 +302,7 @@ export const observability = defineMessages('observability', {
     'observability.connectText': 'Conecta Claude (o cualquier cliente MCP) al MCP de observabilidad y pregunta, por ejemplo, "¿por qué esta tool falló más esta semana?".',
     'observability.connectRole': 'Requiere un token de un usuario con el rol gateway-admin o analytics-reader.',
     'observability.unknown': 'desconocido',
+    // help popovers
+    'observability.help': "Lo que hacen los agentes a través del gateway, en cuatro vistas. Operación: volumen, errores, latencia y el overhead que agrega el gateway. Tools: uso, tools habilitadas nunca usadas, impacto del drift y adopción por agente. Seguridad: denegaciones, redacciones y la consulta de titular de la LGPD. FinOps: contexto y tokens ahorrados.\n\nTodo viene de un único evento por llamada, sin payloads ni texto libre. Elige el período arriba y haz clic en los gráficos para filtrar las tablas.",
   },
 });

@@ -72,7 +72,7 @@ export function ToolDrawer({ toolId, onClose }: { toolId: string; onClose(): voi
   );
 
   return (
-    <Drawer
+    <Drawer help={t('toolDrawer.help')} helpTitle={t('toolDrawer.helpTitle')}
       title={tl?.name ?? <Skeleton width={220} height={20} />}
       onClose={onClose}
       actions={actions}

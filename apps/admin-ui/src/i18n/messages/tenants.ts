@@ -24,6 +24,10 @@ export const tenants = defineMessages('tenants', {
     'tenants.updated': 'Tenant updated',
     'tenants.removed': 'Tenant removed',
     'tenants.confirmDelete': 'Remove tenant {name}? Every source, tool, policy, user and token of this tenant is deleted. This cannot be undone.',
+    // help popovers
+    'tenants.help': "Tenants are isolated workspaces of the gateway: each one has its own sources, tools, policies, users and tokens, and no data crosses between them. Only platform administrators manage tenants.\n\nSuspending a tenant rejects its logins and MCP calls but keeps its data. Use the switch action to work inside another tenant.",
+    'tenants.drawerHelpTitle': "Tenant",
+    'tenants.drawerHelp': "The slug identifies the tenant: it is unique and cannot be changed after creation. The name is only for display.\n\nA suspended tenant rejects logins and MCP calls; its data is kept and it can be reactivated at any time.",
   },
   'pt-BR': {
     'tenants.title': 'Tenants',
@@ -47,6 +51,10 @@ export const tenants = defineMessages('tenants', {
     'tenants.updated': 'Tenant atualizado',
     'tenants.removed': 'Tenant removido',
     'tenants.confirmDelete': 'Remover o tenant {name}? Todas as fontes, tools, policies, usuários e tokens dele serão apagados. Não dá para desfazer.',
+    // help popovers
+    'tenants.help': "Tenants são espaços de trabalho isolados do gateway: cada um tem suas próprias fontes, tools, políticas, usuários e tokens, e nenhum dado passa de um para outro. Só administradores da plataforma gerenciam tenants.\n\nSuspender um tenant rejeita os logins e as chamadas MCP dele, mas mantém os dados. Use a ação de trocar para trabalhar dentro de outro tenant.",
+    'tenants.drawerHelpTitle': "Tenant",
+    'tenants.drawerHelp': "O slug identifica o tenant: é único e não pode ser alterado depois da criação. O nome serve só para exibição.\n\nUm tenant suspenso rejeita logins e chamadas MCP; os dados são mantidos e ele pode ser reativado a qualquer momento.",
   },
   es: {
     'tenants.title': 'Tenants',
@@ -70,5 +78,9 @@ export const tenants = defineMessages('tenants', {
     'tenants.updated': 'Tenant actualizado',
     'tenants.removed': 'Tenant eliminado',
     'tenants.confirmDelete': '¿Eliminar el tenant {name}? Se borran todas sus fuentes, tools, policies, usuarios y tokens. No se puede deshacer.',
+    // help popovers
+    'tenants.help': "Los tenants son espacios de trabajo aislados del gateway: cada uno tiene sus propias fuentes, tools, políticas, usuarios y tokens, y ningún dato pasa de uno a otro. Solo los administradores de la plataforma gestionan tenants.\n\nSuspender un tenant rechaza sus inicios de sesión y llamadas MCP, pero conserva sus datos. Usa la acción de cambiar para trabajar dentro de otro tenant.",
+    'tenants.drawerHelpTitle': "Tenant",
+    'tenants.drawerHelp': "El slug identifica al tenant: es único y no se puede cambiar después de crearlo. El nombre es solo para mostrar.\n\nUn tenant suspendido rechaza inicios de sesión y llamadas MCP; sus datos se conservan y se puede reactivar en cualquier momento.",
   },
 });

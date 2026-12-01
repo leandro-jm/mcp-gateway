@@ -44,7 +44,7 @@ export function SessionsPage() {
   return (
     <>
       <PageHeader
-        title={t('agents.sessionsTitle')}
+        title={t('agents.sessionsTitle')} help={t('agents.sessionsHelp')}
         subtitle={t('agents.sessionsSubtitle')}
         right={
           <select className="select" style={{ width: 190 }} value={range} onChange={(e) => setRange(e.target.value as ViewRange)} aria-label={t('observability.range')}>

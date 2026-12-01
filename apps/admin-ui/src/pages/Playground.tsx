@@ -53,7 +53,7 @@ export function PlaygroundPage() {
 
   return (
     <>
-      <PageHeader title={t('playground.title')} subtitle={t('playground.subtitle')} />
+      <PageHeader title={t('playground.title')} help={t('playground.help')} subtitle={t('playground.subtitle')} />
       <Tabs tabs={[{ id: 'call', label: t('playground.tabCall'), icon: <FlaskConical size={20} /> }]} value="call" onChange={() => undefined} />
       <div className="content stack">
         <div className="grid-2" style={{ alignItems: 'start' }}>

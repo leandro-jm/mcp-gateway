@@ -153,6 +153,8 @@ export const onboarding = defineMessages('onboarding', {
     'onboarding.hideGuide': 'Do not open this guide on start',
     'onboarding.showGuide': 'Open this guide on start',
     'onboarding.hideHint': 'While steps are pending, the app opens here. The guide stays in the menu either way.',
+    // help popovers
+    'onboarding.help': "A guided path from an empty tenant to the first agent call through the gateway. Each checklist step turns green by itself when the gateway detects it, so you can follow it in any order.\n\nSteps your profile cannot do show which role can. The last section lists optional features for production: curated MCP servers, PII masking, projections and composite tools.",
   },
   'pt-BR': {
     'onboarding.title': 'Primeiros passos',
@@ -302,6 +304,8 @@ export const onboarding = defineMessages('onboarding', {
     'onboarding.hideGuide': 'Não abrir este guia ao entrar',
     'onboarding.showGuide': 'Abrir este guia ao entrar',
     'onboarding.hideHint': 'Enquanto houver etapas pendentes, a aplicação abre aqui. O guia continua no menu de qualquer forma.',
+    // help popovers
+    'onboarding.help': "Um caminho guiado de um tenant vazio até a primeira chamada de um agente pelo gateway. Cada passo do checklist fica verde sozinho quando o gateway detecta que foi feito, então você pode seguir em qualquer ordem.\n\nPassos que o seu perfil não pode fazer mostram qual papel pode. A última seção lista recursos opcionais para produção: servidores MCP curados, mascaramento de PII, projeções e tools compostas.",
   },
   es: {
     'onboarding.title': 'Primeros pasos',
@@ -451,5 +455,7 @@ export const onboarding = defineMessages('onboarding', {
     'onboarding.hideGuide': 'No abrir esta guía al entrar',
     'onboarding.showGuide': 'Abrir esta guía al entrar',
     'onboarding.hideHint': 'Mientras haya pasos pendientes, la aplicación se abre aquí. La guía sigue en el menú en cualquier caso.',
+    // help popovers
+    'onboarding.help': "Un camino guiado desde un tenant vacío hasta la primera llamada de un agente a través del gateway. Cada paso del checklist se pone verde solo cuando el gateway detecta que se hizo, así que puedes seguirlo en cualquier orden.\n\nLos pasos que tu perfil no puede hacer indican qué rol puede. La última sección lista funciones opcionales para producción: servidores MCP curados, enmascaramiento de PII, proyecciones y tools compuestas.",
   },
 });

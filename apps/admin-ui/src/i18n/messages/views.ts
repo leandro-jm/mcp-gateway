@@ -44,6 +44,8 @@ export const views = defineMessages('views', {
     'views.resetTheme': 'Back to defaults',
     'views.warnings': 'Allowed, but needs relief (labels or the table view):',
     'views.sampleTitle': 'Monthly revenue',
+    // help popovers
+    'views.help': "Branding for the MCP Apps views of this tenant: accent color, chart palette and map tiles. Hosts such as Claude and ChatGPT keep the last word on surfaces and fonts.\n\nColors are checked for contrast and color-blind safety before saving; leave the palette empty to use the validated default.",
   },
   'pt-BR': {
     'views.tab': 'View',
@@ -87,6 +89,8 @@ export const views = defineMessages('views', {
     'views.resetTheme': 'Voltar ao padrão',
     'views.warnings': 'Permitido, mas precisa de apoio (rótulos ou a visão em tabela):',
     'views.sampleTitle': 'Faturamento mensal',
+    // help popovers
+    'views.help': "Identidade visual das views de MCP Apps deste tenant: cor de destaque, paleta dos gráficos e tiles de mapa. Hosts como Claude e ChatGPT têm a palavra final sobre superfícies e fontes.\n\nAs cores são verificadas quanto a contraste e daltonismo antes de salvar; deixe a paleta vazia para usar a padrão validada.",
   },
   es: {
     'views.tab': 'Vista',
@@ -130,5 +134,7 @@ export const views = defineMessages('views', {
     'views.resetTheme': 'Volver a los valores predeterminados',
     'views.warnings': 'Permitido, pero necesita apoyo (etiquetas o la vista de tabla):',
     'views.sampleTitle': 'Facturación mensual',
+    // help popovers
+    'views.help': "Identidad visual de las vistas de MCP Apps de este tenant: color de acento, paleta de gráficos y tiles de mapa. Los hosts como Claude y ChatGPT tienen la última palabra sobre superficies y fuentes.\n\nLos colores se verifican en contraste y daltonismo antes de guardar; deja la paleta vacía para usar la predeterminada validada.",
   },
 });

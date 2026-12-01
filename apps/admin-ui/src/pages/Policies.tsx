@@ -39,7 +39,7 @@ export function PoliciesPage() {
   const { rows, pager } = usePagination(items);
   return (
     <>
-      <PageHeader title={t('policies.title')} subtitle={t('policies.subtitle')} right={<LivePill value={items.length} label={t('policies.rules')} />} />
+      <PageHeader title={t('policies.title')} help={t('policies.help')} subtitle={t('policies.subtitle')} right={<LivePill value={items.length} label={t('policies.rules')} />} />
       <Tabs<Tab>
         tabs={[
           { id: 'list', label: t('policies.rules'), icon: <List size={20} /> },
@@ -140,7 +140,7 @@ function PolicyEditor({ policy, onClose }: { policy: Policy | null; onClose(): v
     },
   });
   return (
-    <Drawer title={policy ? t('policies.editRule') : t('policies.newRule')} onClose={onClose}>
+    <Drawer help={t('policies.drawerHelp')} title={policy ? t('policies.editRule') : t('policies.newRule')} onClose={onClose}>
       <div className="drawer-body">
         <div className="grid-2">
           <Field label={t('common.subjectType')}>

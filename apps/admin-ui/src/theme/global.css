@@ -434,6 +434,63 @@ kbd,
   font-weight: 600;
   line-height: 1.25;
 }
+.page-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.help-btn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: var(--text-3);
+}
+.help-btn[aria-expanded='true'] {
+  color: var(--accent);
+  background: var(--hover);
+}
+.tabs .help-btn {
+  margin-left: auto;
+  align-self: center;
+}
+.help-pop {
+  position: fixed;
+  width: min(380px, calc(100vw - 32px));
+  max-height: min(60vh, 480px);
+  overflow: auto;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  z-index: 80;
+  font-size: 13px;
+  font-weight: 400;
+  font-family: var(--font-sans);
+  line-height: 1.55;
+  color: var(--text-2);
+  text-align: left;
+  word-break: normal;
+}
+.help-pop-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-weight: 600;
+  color: var(--text);
+}
+.help-pop-title svg {
+  color: var(--accent);
+  flex: none;
+}
+.help-pop-body p {
+  margin: 0;
+}
+.help-pop-body p + p {
+  margin-top: 8px;
+}
 .page-sub {
   margin: 4px 0 0;
   color: var(--text-2);

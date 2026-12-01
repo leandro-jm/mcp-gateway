@@ -61,7 +61,7 @@ export function ServersPage() {
   const { rows, pager } = usePagination(items, { reset: q });
   return (
     <>
-      <PageHeader title={t('servers.title')} right={<LivePill value={servers.data?.items.length ?? 0} label={t('servers.liveLabel')} />} />
+      <PageHeader title={t('servers.title')} help={t('servers.help')} right={<LivePill value={servers.data?.items.length ?? 0} label={t('servers.liveLabel')} />} />
       <Tabs tabs={[{ id: 'list', label: t('common.list'), icon: <List size={20} /> }]} value="list" onChange={() => undefined} />
       <div className="content">
         <div className="toolbar">
@@ -180,7 +180,7 @@ function ServerEditor({ server, onClose }: { server: VirtualServer | null; onClo
     });
   const list = (tools.data?.items ?? []).filter((tool) => tool.state !== 'removed' && (!filter || tool.name.includes(filter)));
   return (
-    <Drawer title={server ? server.slug : t('servers.newMcp')} onClose={onClose}>
+    <Drawer help={t('servers.drawerHelp')} helpTitle={t('servers.drawerHelpTitle')} title={server ? server.slug : t('servers.newMcp')} onClose={onClose}>
       <div className="drawer-body stack">
         <div className="grid-2">
           <Field label={t('servers.slug')}>

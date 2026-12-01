@@ -180,7 +180,7 @@ export function ComposerPage() {
 
   return (
     <>
-      <PageHeader title={t('composer.title')} subtitle={t('composer.subtitle')} />
+      <PageHeader title={t('composer.title')} help={t('composer.help')} subtitle={t('composer.subtitle')} />
       <Tabs<Tab>
         tabs={[
           { id: 'nl', label: t('composer.tabNatural'), icon: <Sparkles size={20} /> },

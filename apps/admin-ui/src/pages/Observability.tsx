@@ -40,7 +40,7 @@ export function ObservabilityPage() {
   return (
     <>
       <PageHeader
-        title={t('observability.title')}
+        title={t('observability.title')} help={t('observability.help')}
         subtitle={t('observability.subtitle')}
         right={
           <select className="select" style={{ width: 190 }} value={range} onChange={(e) => setRange(e.target.value as ViewRange)} aria-label={t('observability.range')}>

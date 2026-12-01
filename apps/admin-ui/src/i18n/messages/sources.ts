@@ -46,6 +46,10 @@ export const sources = defineMessages('sources', {
     'sources.saveCredential': 'Save credential',
     'sources.saved': 'Source updated',
     'sources.editHint': 'Takes effect on the next call; tools, policies and views are kept.',
+    // help popovers
+    'sources.help': "The upstream REST APIs connected to this tenant. For each source the crawler reads the OpenAPI spec (by URL or inline), generates tools and records every run; a cron schedule keeps it in sync, and spec changes show up in the Drift inbox. You can also import cURL, Postman, HAR or OpenAPI text.\n\nCredentials hold the secrets used to call each API. They are stored encrypted and never shown again after saving.",
+    'sources.drawerHelpTitle': "Source details",
+    'sources.drawerHelp': "One upstream API: base URL, spec, crawl schedule, credential and the history of crawl runs with what each one created, updated, broke or removed. Run a crawl to refresh its tools now.\n\nEdits take effect on the next call; tools, policies and views are kept.",
   },
   'pt-BR': {
     'sources.title': 'Sources',
@@ -91,6 +95,10 @@ export const sources = defineMessages('sources', {
     'sources.saveCredential': 'Salvar credencial',
     'sources.saved': 'Source atualizada',
     'sources.editHint': 'Vale a partir da próxima chamada; tools, policies e views são mantidas.',
+    // help popovers
+    'sources.help': "As APIs REST de origem conectadas a este tenant. Para cada fonte o crawler lê a spec OpenAPI (por URL ou inline), gera as tools e registra cada execução; um agendamento cron mantém tudo sincronizado, e mudanças na spec aparecem na caixa de Drift. Também é possível importar cURL, Postman, HAR ou texto OpenAPI.\n\nCredenciais guardam os segredos usados para chamar cada API. Elas são armazenadas criptografadas e nunca mais exibidas depois de salvas.",
+    'sources.drawerHelpTitle': "Detalhes da fonte",
+    'sources.drawerHelp': "Uma API de origem: URL base, spec, agendamento do crawl, credencial e o histórico de execuções do crawl com o que cada uma criou, atualizou, quebrou ou removeu. Rode um crawl para atualizar as tools agora.\n\nAs edições valem a partir da próxima chamada; tools, políticas e views são mantidas.",
   },
   es: {
     'sources.title': 'Sources',
@@ -136,5 +144,9 @@ export const sources = defineMessages('sources', {
     'sources.saveCredential': 'Guardar credencial',
     'sources.saved': 'Source actualizada',
     'sources.editHint': 'Rige desde la próxima llamada; se conservan tools, policies y views.',
+    // help popovers
+    'sources.help': "Las APIs REST de origen conectadas a este tenant. Para cada fuente el crawler lee la spec OpenAPI (por URL o inline), genera las tools y registra cada ejecución; una programación cron la mantiene sincronizada, y los cambios en la spec aparecen en la bandeja de Drift. También puedes importar cURL, Postman, HAR o texto OpenAPI.\n\nLas credenciales guardan los secretos usados para llamar a cada API. Se almacenan cifradas y nunca se vuelven a mostrar después de guardarlas.",
+    'sources.drawerHelpTitle': "Detalles de la fuente",
+    'sources.drawerHelp': "Una API de origen: URL base, spec, programación del crawl, credencial y el historial de ejecuciones del crawl con lo que cada una creó, actualizó, rompió o eliminó. Ejecuta un crawl para actualizar sus tools ahora.\n\nLas ediciones se aplican desde la próxima llamada; se conservan las tools, políticas y vistas.",
   },
 });

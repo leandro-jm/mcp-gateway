@@ -49,7 +49,7 @@ export function TenantsPage() {
   }
   return (
     <>
-      <PageHeader title={t('tenants.title')} subtitle={t('tenants.subtitle')} right={<LivePill value={list.data?.total ?? 0} label={t('tenants.title')} />} />
+      <PageHeader title={t('tenants.title')} help={t('tenants.help')} subtitle={t('tenants.subtitle')} right={<LivePill value={list.data?.total ?? 0} label={t('tenants.title')} />} />
       <Tabs tabs={[{ id: 'list', label: t('tenants.tabList'), icon: <Building2 size={20} /> }]} value="list" onChange={() => undefined} />
       <div className="content">
         <div className="toolbar">
@@ -130,7 +130,7 @@ function TenantEditor({ tenant, onClose }: { tenant: Tenant | null; onClose(): v
     },
   });
   return (
-    <Drawer title={tenant ? tenant.slug : t('tenants.new')} subtitle={tenant?.name} onClose={onClose}>
+    <Drawer help={t('tenants.drawerHelp')} helpTitle={t('tenants.drawerHelpTitle')} title={tenant ? tenant.slug : t('tenants.new')} subtitle={tenant?.name} onClose={onClose}>
       <div className="drawer-body">
         <div className="grid-2">
           <Field label={t('tenants.slug')} hint={t('tenants.slugHint')}>

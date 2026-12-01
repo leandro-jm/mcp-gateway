@@ -3,12 +3,17 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatBytes, formatDateTime, formatNumber } from '@mcp-gateway/i18n';
 import { getLocale, useT } from '../i18n';
 import { CubeArt } from './CubeArt';
+import { HelpPopover } from './Help';
 
-export function PageHeader({ title, subtitle, right }: { title: string; subtitle?: ReactNode; right?: ReactNode }) {
+/** Page title, optional subtitle and the (?) help popover every page must provide. */
+export function PageHeader({ title, subtitle, right, help }: { title: string; subtitle?: ReactNode; right?: ReactNode; help: ReactNode }) {
   return (
     <div className="page-head">
       <div>
-        <h1 className="page-title">{title}</h1>
+        <div className="page-title-row">
+          <h1 className="page-title">{title}</h1>
+          <HelpPopover title={title}>{help}</HelpPopover>
+        </div>
         {subtitle && <p className="page-sub">{subtitle}</p>}
       </div>
       {right}
@@ -35,7 +40,9 @@ export interface TabDef<T extends string> {
   icon?: ReactNode;
 }
 
-export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: TabDef<T>[]; value: T; onChange(v: T): void }) {
+/** `help`, when given, adds a (?) popover at the end of the row explaining the active tab. */
+export function Tabs<T extends string>({ tabs, value, onChange, help }: { tabs: TabDef<T>[]; value: T; onChange(v: T): void; help?: ReactNode }) {
+  const active = tabs.find((tab) => tab.id === value);
   return (
     <div className="tabs" role="tablist">
       {tabs.map((t) => (
@@ -44,6 +51,11 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: TabDef
           {t.label}
         </button>
       ))}
+      {help && active && (
+        <HelpPopover key={active.id} title={active.label}>
+          {help}
+        </HelpPopover>
+      )}
     </div>
   );
 }
@@ -108,7 +120,25 @@ export function Badge({ kind, children }: { kind?: string; children: ReactNode }
   return <span className={`badge ${kind ?? 'tag'}`}>{children}</span>;
 }
 
-export function Drawer({ title, subtitle, actions, onClose, children }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; onClose(): void; children: ReactNode }) {
+/** Side panel used for every create/edit/detail flow; `help` feeds its (?) popover. */
+export function Drawer({
+  title,
+  subtitle,
+  actions,
+  help,
+  helpTitle,
+  onClose,
+  children,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  help: ReactNode;
+  /** Heading of the help popover; defaults to `title` when it is a string (drawers titled with an entity name pass one). */
+  helpTitle?: string;
+  onClose(): void;
+  children: ReactNode;
+}) {
   const t = useT();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -121,7 +151,10 @@ export function Drawer({ title, subtitle, actions, onClose, children }: { title:
       <aside className="drawer" role="dialog" aria-label={typeof title === 'string' ? title : t('common.details')}>
         <div className="drawer-head">
           <div style={{ minWidth: 0 }}>
-            <h2 className="drawer-title">{title}</h2>
+            <div className="page-title-row">
+              <h2 className="drawer-title">{title}</h2>
+              <HelpPopover title={helpTitle ?? (typeof title === 'string' ? title : t('common.help'))}>{help}</HelpPopover>
+            </div>
             {subtitle && <div style={{ marginTop: 8 }}>{subtitle}</div>}
           </div>
           <div className="row">

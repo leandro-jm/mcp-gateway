@@ -32,6 +32,8 @@ export const pii = defineMessages('pii', {
     'pii.directionBoth': 'both',
     'pii.directionResponse': 'response',
     'pii.directionRequest': 'request',
+    // help popovers
+    'pii.help': "PII rules protect personal data that passes through the gateway. Each rule picks a detector (such as CPF, e-mail or phone) or a field, a scope (global, a source or a tool), a direction (request, response or both) and a strategy: mask, hash, tokenize or drop.\n\nThe tenant default masks documents and contact data and drops health and salary. Use Preview to apply the rules to a sample payload and see what leaves the gateway.",
   },
   'pt-BR': {
     'pii.title': 'PII rules',
@@ -63,6 +65,8 @@ export const pii = defineMessages('pii', {
     'pii.directionBoth': 'ambas',
     'pii.directionResponse': 'resposta',
     'pii.directionRequest': 'requisição',
+    // help popovers
+    'pii.help': "Regras de PII protegem dados pessoais que passam pelo gateway. Cada regra escolhe um detector (como CPF, e-mail ou telefone) ou um campo, um escopo (global, uma fonte ou uma tool), uma direção (requisição, resposta ou ambas) e uma estratégia: mask, hash, tokenize ou drop.\n\nO padrão do tenant mascara documentos e contatos e remove saúde e salário. Use a Preview para aplicar as regras a um payload de exemplo e ver o que sai do gateway.",
   },
   es: {
     'pii.title': 'Reglas de PII',
@@ -94,5 +98,7 @@ export const pii = defineMessages('pii', {
     'pii.directionBoth': 'ambas',
     'pii.directionResponse': 'respuesta',
     'pii.directionRequest': 'solicitud',
+    // help popovers
+    'pii.help': "Las reglas de PII protegen los datos personales que pasan por el gateway. Cada regla elige un detector (como CPF, e-mail o teléfono) o un campo, un alcance (global, una fuente o una tool), una dirección (solicitud, respuesta o ambas) y una estrategia: mask, hash, tokenize o drop.\n\nEl valor por defecto del tenant enmascara documentos y contactos y elimina salud y salario. Usa la Vista previa para aplicar las reglas a un payload de ejemplo y ver lo que sale del gateway.",
   },
 });

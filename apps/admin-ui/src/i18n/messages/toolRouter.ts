@@ -57,6 +57,8 @@ export const toolRouter = defineMessages('router', {
     'router.maxPerMinute': 'Decisions per minute',
     'router.cacheTtl': 'Decision cache (s)',
     'router.cacheTtlHint': 'Rerank and shortlist only; 0 turns the cache off.',
+    // help popovers
+    'router.help': "The tool router uses a decision model to help agents pick tools: it reranks search_tools results, sends only the relevant tools to clients that declare an intent and can gate risky calls before they reach the API.\n\nIt never widens access: policies are always evaluated first. Turning it off keeps the settings.",
   },
   'pt-BR': {
     'router.tab': 'Roteador de tools',
@@ -113,6 +115,8 @@ export const toolRouter = defineMessages('router', {
     'router.maxPerMinute': 'Decisões por minuto',
     'router.cacheTtl': 'Cache de decisões (s)',
     'router.cacheTtlHint': 'Só reordenação e shortlist; 0 desliga o cache.',
+    // help popovers
+    'router.help': "O roteador de tools usa um modelo de decisão para ajudar os agentes a escolher tools: reordena os resultados do search_tools, envia só as tools relevantes aos clientes que declaram uma intenção e pode barrar chamadas arriscadas antes que cheguem à API.\n\nEle nunca amplia o acesso: as políticas são sempre avaliadas antes. Desligá-lo mantém as configurações.",
   },
   es: {
     'router.tab': 'Enrutador de tools',
@@ -169,5 +173,7 @@ export const toolRouter = defineMessages('router', {
     'router.maxPerMinute': 'Decisiones por minuto',
     'router.cacheTtl': 'Caché de decisiones (s)',
     'router.cacheTtlHint': 'Solo reordenación y shortlist; 0 desactiva la caché.',
+    // help popovers
+    'router.help': "El enrutador de tools usa un modelo de decisión para ayudar a los agentes a elegir tools: reordena los resultados de search_tools, envía solo las tools relevantes a los clientes que declaran una intención y puede frenar llamadas riesgosas antes de que lleguen a la API.\n\nNunca amplía el acceso: las políticas siempre se evalúan antes. Apagarlo conserva la configuración.",
   },
 });

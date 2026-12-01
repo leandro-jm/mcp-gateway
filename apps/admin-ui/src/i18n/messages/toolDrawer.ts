@@ -58,6 +58,9 @@ export const toolDrawer = defineMessages('toolDrawer', {
     'toolDrawer.simulatePolicy': 'Simulate policy',
     'toolDrawer.runAsSubject': 'Run as subject',
     'toolDrawer.rawAdminOnly': 'The raw upstream response is only shown to gateway-admin.',
+    // help popovers
+    'toolDrawer.helpTitle': "Tool details",
+    'toolDrawer.help': "Everything about one tool. Overview: state, annotations and the description the agent reads to decide when to use it (overrides replace the generated values). Versions: how the tool changed over time. Projection: the fields kept in responses. View: how MCP Apps hosts render it. Test: call it with arguments.\n\nEnabling a tool does not grant access by itself: a policy must allow it too.",
   },
   'pt-BR': {
     'toolDrawer.enable': 'Habilitar',
@@ -111,6 +114,9 @@ export const toolDrawer = defineMessages('toolDrawer', {
     'toolDrawer.simulatePolicy': 'Simular política',
     'toolDrawer.runAsSubject': 'Executar como sujeito',
     'toolDrawer.rawAdminOnly': 'A resposta bruta do upstream só aparece para gateway-admin.',
+    // help popovers
+    'toolDrawer.helpTitle': "Detalhes da tool",
+    'toolDrawer.help': "Tudo sobre uma tool. Visão geral: estado, anotações e a descrição que o agente lê para decidir quando usá-la (os overrides substituem os valores gerados). Versões: como a tool mudou ao longo do tempo. Projeção: os campos mantidos nas respostas. View: como os hosts de MCP Apps a exibem. Testar: chamá-la com argumentos.\n\nHabilitar uma tool não libera o acesso sozinho: uma política também precisa permiti-la.",
   },
   es: {
     'toolDrawer.enable': 'Habilitar',
@@ -164,5 +170,8 @@ export const toolDrawer = defineMessages('toolDrawer', {
     'toolDrawer.simulatePolicy': 'Simular política',
     'toolDrawer.runAsSubject': 'Ejecutar como sujeto',
     'toolDrawer.rawAdminOnly': 'La respuesta bruta del upstream solo se muestra a gateway-admin.',
+    // help popovers
+    'toolDrawer.helpTitle': "Detalles de la tool",
+    'toolDrawer.help': "Todo sobre una tool. Resumen: estado, anotaciones y la descripción que el agente lee para decidir cuándo usarla (los overrides reemplazan los valores generados). Versiones: cómo cambió la tool con el tiempo. Proyección: los campos que se mantienen en las respuestas. Vista: cómo la muestran los hosts de MCP Apps. Probar: llamarla con argumentos.\n\nHabilitar una tool no concede acceso por sí solo: una política también debe permitirla.",
   },
 });

@@ -90,7 +90,7 @@ export function OnboardingPage() {
 
   return (
     <>
-      <PageHeader title={t('onboarding.title')} subtitle={t('onboarding.subtitle')} right={<LivePill value={loading ? '—' : `${ob.done}/${ob.total}`} label={t('onboarding.liveLabel')} />} />
+      <PageHeader title={t('onboarding.title')} help={t('onboarding.help')} subtitle={t('onboarding.subtitle')} right={<LivePill value={loading ? '—' : `${ob.done}/${ob.total}`} label={t('onboarding.liveLabel')} />} />
       <div className="content stack onb">
         <section className="panel">
           <div className="panel-head">

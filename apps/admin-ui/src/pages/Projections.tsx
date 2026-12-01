@@ -36,7 +36,7 @@ export function ProjectionsPage() {
   });
   return (
     <>
-      <PageHeader title={t('projections.title')} subtitle={t('projections.subtitle')} />
+      <PageHeader title={t('projections.title')} help={t('projections.help')} subtitle={t('projections.subtitle')} />
       <Tabs tabs={[{ id: 'list', label: t('projections.tabTools'), icon: <SlidersHorizontal size={20} /> }]} value="list" onChange={() => undefined} />
       <div className="content">
         <table className="table" aria-busy={tools.isLoading}>

@@ -33,7 +33,7 @@ export function CallsPage() {
   ];
   return (
     <>
-      <PageHeader title={t('calls.title')} subtitle={t('calls.subtitle')} />
+      <PageHeader title={t('calls.title')} help={t('calls.help')} subtitle={t('calls.subtitle')} />
       <Tabs<Tab> tabs={tabs} value={tab} onChange={setTab} />
       <div className="content">{tab === 'calls' ? <CallList onOpen={(id) => setParams({ open: id })} /> : <Captures />}</div>
       {open && <CallDrawer callId={open} admin={me.isAdmin} onClose={() => setParams({})} onOpen={(id) => setParams({ open: id })} />}
@@ -126,7 +126,7 @@ function CallDrawer({ callId, admin, onClose, onOpen }: { callId: string; admin:
   const q = useTenantQuery<CallExplanation>(['calls', callId], `/calls/${callId}`);
   const e = q.data;
   return (
-    <Drawer
+    <Drawer help={t('calls.drawerHelp')} helpTitle={t('calls.drawerHelpTitle')}
       title={e?.call.tool.name ?? callId}
       subtitle={e && <Badge kind={e.call.decision}>{enumLabel(t, DECISION_LABEL, e.call.decision)}</Badge>}
       actions={

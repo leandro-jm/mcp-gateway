@@ -38,7 +38,7 @@ export function DriftPage() {
   return (
     <>
       <PageHeader
-        title={t('drift.title')}
+        title={t('drift.title')} help={t('drift.help')}
         subtitle={t('drift.subtitle')}
         right={<LivePill value={items.filter((e) => e.kind === 'breaking').length} label={t('drift.breaking')} />}
       />

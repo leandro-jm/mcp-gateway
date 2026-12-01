@@ -91,7 +91,7 @@ export function PublishWizard({ compositeId, onClose }: { compositeId: string; o
   const stateBadge = (state: string | null) => <Badge kind={state === 'enabled' ? 'enabled' : 'disabled'}>{state ? enumLabel(t, TOOL_STATE_LABEL, state) : '—'}</Badge>;
 
   return (
-    <Drawer title={t('composer.pubTitle', { name: r?.composite.name ?? '' })} onClose={onClose}>
+    <Drawer help={t('composer.publishHelp')} title={t('composer.pubTitle', { name: r?.composite.name ?? '' })} onClose={onClose}>
       <div className="stepper" role="tablist">
         {STEPS.map(([s, label], i) => (
           <button key={s} role="tab" aria-selected={s === step} className={s === step ? 'active' : ''} onClick={() => setStep(s)}>

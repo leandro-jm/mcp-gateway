@@ -41,7 +41,7 @@ export function AgentsPage() {
   const [range] = useState<ViewRange>('7d');
   return (
     <>
-      <PageHeader title={t('agents.insightsTitle')} subtitle={t('agents.insightsSubtitle')} />
+      <PageHeader title={t('agents.insightsTitle')} help={t('agents.insightsHelp')} subtitle={t('agents.insightsSubtitle')} />
       <Tabs<Tab> tabs={tabs} value={tab} onChange={setTab} />
       <div className="content" data-testid={`agents-${tab}`}>
         {tab === 'findings' && <Findings range={range} />}

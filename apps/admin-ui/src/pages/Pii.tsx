@@ -60,7 +60,7 @@ export function PiiPage() {
   const { rows, pager } = usePagination(rules.data?.items ?? [], { reset: tab });
   return (
     <>
-      <PageHeader title={t('pii.title')} subtitle={t('pii.subtitle')} />
+      <PageHeader title={t('pii.title')} help={t('pii.help')} subtitle={t('pii.subtitle')} />
       <Tabs<Tab>
         tabs={[
           { id: 'rules', label: t('pii.tabRules'), icon: <List size={20} /> },

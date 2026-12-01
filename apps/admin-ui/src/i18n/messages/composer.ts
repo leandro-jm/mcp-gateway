@@ -82,6 +82,9 @@ export const composer = defineMessages('composer', {
     'composer.pubNext': 'Next',
     'composer.pubBack': 'Back',
     'composer.pubDone': 'Done',
+    // help popovers
+    'composer.help': "Composite tools orchestrate several endpoints inside the gateway in a single call: steps are declared in YAML and their results combined with JSONata. Write the YAML in the editor, or describe what you need in natural language and let the LLM configured in Settings draft it.\n\nValidate and simulate before publishing. Like any tool, a composite is born disabled and needs a policy.",
+    'composer.publishHelp': "Publishing takes a composite from draft to callable: enable the composite and every tool its steps use, grant access with policies for the roles that need it, optionally add it to an MCP server, and review the summary.\n\nNothing is granted silently: the policies to be created are listed and confirmed before they are saved.",
   },
   'pt-BR': {
     'composer.title': 'Composer',
@@ -163,6 +166,9 @@ export const composer = defineMessages('composer', {
     'composer.pubNext': 'Próximo',
     'composer.pubBack': 'Voltar',
     'composer.pubDone': 'Concluir',
+    // help popovers
+    'composer.help': "Tools compostas orquestram vários endpoints dentro do gateway em uma única chamada: os passos são declarados em YAML e os resultados combinados com JSONata. Escreva o YAML no editor, ou descreva o que precisa em linguagem natural e deixe o LLM configurado em Configurações gerar o rascunho.\n\nValide e simule antes de publicar. Como qualquer tool, uma composta nasce desabilitada e precisa de uma política.",
+    'composer.publishHelp': "Publicar leva uma composta de rascunho a chamável: habilite a composta e todas as tools usadas pelos seus passos, libere o acesso com políticas para os papéis que precisam, opcionalmente adicione-a a um servidor MCP e revise o resumo.\n\nNada é liberado em silêncio: as políticas a criar são listadas e confirmadas antes de serem salvas.",
   },
   es: {
     'composer.title': 'Composer',
@@ -244,5 +250,8 @@ export const composer = defineMessages('composer', {
     'composer.pubNext': 'Siguiente',
     'composer.pubBack': 'Atrás',
     'composer.pubDone': 'Finalizar',
+    // help popovers
+    'composer.help': "Las tools compuestas orquestan varios endpoints dentro del gateway en una sola llamada: los pasos se declaran en YAML y sus resultados se combinan con JSONata. Escribe el YAML en el editor, o describe lo que necesitas en lenguaje natural y deja que el LLM configurado en Configuración genere el borrador.\n\nValida y simula antes de publicar. Como cualquier tool, una compuesta nace deshabilitada y necesita una política.",
+    'composer.publishHelp': "Publicar lleva una compuesta de borrador a invocable: habilita la compuesta y todas las tools que usan sus pasos, concede acceso con políticas a los roles que lo necesitan, opcionalmente agrégala a un servidor MCP y revisa el resumen.\n\nNada se concede en silencio: las políticas a crear se listan y se confirman antes de guardarse.",
   },
 });

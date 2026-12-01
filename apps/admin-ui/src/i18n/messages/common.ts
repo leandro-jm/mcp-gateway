@@ -151,6 +151,9 @@ export const common = defineMessages('common', {
     'common.tokenLastUsed': 'Last used',
     'common.tokenExpires': 'Expires',
     'common.tokenNone': 'No active tokens.',
+    // help popovers
+    'common.help': "Help",
+    'common.helpFor': "Help: {name}",
   },
   'pt-BR': {
     'common.save': 'Salvar',
@@ -283,6 +286,9 @@ export const common = defineMessages('common', {
     'common.tokenLastUsed': 'Último uso',
     'common.tokenExpires': 'Expira',
     'common.tokenNone': 'Nenhum token ativo.',
+    // help popovers
+    'common.help': "Ajuda",
+    'common.helpFor': "Ajuda: {name}",
   },
   es: {
     'common.save': 'Guardar',
@@ -415,5 +421,8 @@ export const common = defineMessages('common', {
     'common.tokenLastUsed': 'Último uso',
     'common.tokenExpires': 'Expira',
     'common.tokenNone': 'No hay tokens activos.',
+    // help popovers
+    'common.help': "Ayuda",
+    'common.helpFor': "Ayuda: {name}",
   },
 });

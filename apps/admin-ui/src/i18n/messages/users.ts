@@ -40,6 +40,10 @@ export const users = defineMessages('users', {
     'users.attributesHint': 'Available in policy conditions as claims.* (e.g. {example})',
     'users.newPassword': 'New password',
     'users.setPassword': 'Set password',
+    // help popovers
+    'users.help': "People and service accounts of this tenant. Roles define what a user can do in the Admin UI and in the gateway; groups and attributes are used by policies (attributes become claims.*).\n\nService users are agents: they have no password and authenticate only with tokens. Roles and groups apply to all of a user’s tokens.",
+    'users.drawerHelpTitle': "User",
+    'users.drawerHelp': "Profile: kind, roles, groups, language and the attributes available to policy conditions. Password: set a new password for a person. Tokens: the API tokens of the user; create or revoke them here, and note that a token value is shown only once.\n\nThe username is the subject of policies and cannot be changed later.",
   },
   'pt-BR': {
     'users.title': 'Usuários',
@@ -79,6 +83,10 @@ export const users = defineMessages('users', {
     'users.attributesHint': 'Disponíveis nas condições de policy como claims.* (ex.: {example})',
     'users.newPassword': 'Nova senha',
     'users.setPassword': 'Definir senha',
+    // help popovers
+    'users.help': "Pessoas e contas de serviço deste tenant. Papéis definem o que um usuário pode fazer na Admin UI e no gateway; grupos e atributos são usados pelas políticas (atributos viram claims.*).\n\nUsuários de serviço são agentes: não têm senha e se autenticam apenas com tokens. Papéis e grupos valem para todos os tokens do usuário.",
+    'users.drawerHelpTitle': "Usuário",
+    'users.drawerHelp': "Perfil: tipo, papéis, grupos, idioma e os atributos disponíveis nas condições das políticas. Senha: defina uma nova senha para uma pessoa. Tokens: os tokens de API do usuário; crie ou revogue aqui, lembrando que o valor de um token aparece só uma vez.\n\nO username é o sujeito das políticas e não pode ser alterado depois.",
   },
   es: {
     'users.title': 'Usuarios',
@@ -118,5 +126,9 @@ export const users = defineMessages('users', {
     'users.attributesHint': 'Disponibles en las condiciones de policy como claims.* (p. ej., {example})',
     'users.newPassword': 'Nueva contraseña',
     'users.setPassword': 'Definir contraseña',
+    // help popovers
+    'users.help': "Personas y cuentas de servicio de este tenant. Los roles definen lo que un usuario puede hacer en la Admin UI y en el gateway; los grupos y atributos los usan las políticas (los atributos se convierten en claims.*).\n\nLos usuarios de servicio son agentes: no tienen contraseña y se autentican solo con tokens. Los roles y grupos se aplican a todos los tokens del usuario.",
+    'users.drawerHelpTitle': "Usuario",
+    'users.drawerHelp': "Perfil: tipo, roles, grupos, idioma y los atributos disponibles en las condiciones de las políticas. Contraseña: define una nueva contraseña para una persona. Tokens: los tokens de API del usuario; créalos o revócalos aquí, y ten en cuenta que el valor de un token se muestra solo una vez.\n\nEl username es el sujeto de las políticas y no se puede cambiar después.",
   },
 });

@@ -55,7 +55,7 @@ export function UsersPage() {
   return (
     <>
       <PageHeader
-        title={t('users.title')}
+        title={t('users.title')} help={t('users.help')}
         subtitle={rich(t, 'users.subtitle', { tenant: <span className="mono">{tenant}</span> })}
         right={<LivePill value={users.data?.total ?? 0} label={t('users.title')} />}
       />
@@ -169,7 +169,7 @@ function UserEditor({ user, onClose }: { user: User | null; onClose(): void }) {
     ...(user ? [{ id: 'tokens' as const, label: t('users.tabTokens') }] : []),
   ];
   return (
-    <Drawer title={user ? user.username : t('users.new')} subtitle={user && <Badge>{t(KIND_LABELS[user.kind])}</Badge>} onClose={onClose}>
+    <Drawer help={t('users.drawerHelp')} helpTitle={t('users.drawerHelpTitle')} title={user ? user.username : t('users.new')} subtitle={user && <Badge>{t(KIND_LABELS[user.kind])}</Badge>} onClose={onClose}>
       {user && <Tabs<EditorTab> tabs={tabs} value={tab} onChange={setTab} />}
       <div className="drawer-body">
         {tab === 'profile' && (

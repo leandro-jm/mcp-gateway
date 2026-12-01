@@ -54,6 +54,8 @@ export const importer = defineMessages('import', {
     'import.formatCurl': 'cURL',
     'import.formatPostman': 'Postman',
     'import.formatHar': 'HAR',
+    // help popovers
+    'import.help': "Turns an API description into tools in three steps. Input: paste or upload OpenAPI, Postman, HAR or cURL, or give a URL. Preview: check the operations found and pick the ones to import. Destination: create a new source or add the operations to an existing one, with its base URL and credential.\n\nImported tools are born disabled, like crawled ones.",
   },
   'pt-BR': {
     'import.title': 'Importar API',
@@ -107,6 +109,8 @@ export const importer = defineMessages('import', {
     'import.formatCurl': 'cURL',
     'import.formatPostman': 'Postman',
     'import.formatHar': 'HAR',
+    // help popovers
+    'import.help': "Transforma a descrição de uma API em tools em três passos. Entrada: cole ou envie OpenAPI, Postman, HAR ou cURL, ou informe uma URL. Prévia: confira as operações encontradas e escolha as que serão importadas. Destino: crie uma fonte nova ou adicione as operações a uma existente, com URL base e credencial.\n\nTools importadas nascem desabilitadas, como as geradas pelo crawler.",
   },
   es: {
     'import.title': 'Importar API',
@@ -160,5 +164,7 @@ export const importer = defineMessages('import', {
     'import.formatCurl': 'cURL',
     'import.formatPostman': 'Postman',
     'import.formatHar': 'HAR',
+    // help popovers
+    'import.help': "Convierte la descripción de una API en tools en tres pasos. Entrada: pega o sube OpenAPI, Postman, HAR o cURL, o indica una URL. Vista previa: revisa las operaciones encontradas y elige cuáles importar. Destino: crea una fuente nueva o agrega las operaciones a una existente, con su URL base y credencial.\n\nLas tools importadas nacen deshabilitadas, igual que las del crawler.",
   },
 });

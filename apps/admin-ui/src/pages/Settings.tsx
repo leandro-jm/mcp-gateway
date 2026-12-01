@@ -6,7 +6,7 @@ import type { LlmProvider, LlmSettings, LlmTestResult, ObservabilitySettings } f
 import { TextSkeleton } from '../components/Skeleton';
 import { useToast } from '../components/toast';
 import { Badge, ErrorBox, Field, fmtDate, PageHeader, Tabs } from '../components/ui';
-import { useT } from '../i18n';
+import { useT, type UiMessageKey } from '../i18n';
 import { useInvalidate, useTenantQuery } from '../lib/hooks';
 import { AppearancePanel } from './AppearancePanel';
 import { OAuthPanel } from './OAuthPanel';
@@ -38,13 +38,22 @@ const fromSettings = (s: LlmSettings | undefined): Form => ({
 
 type SettingsTab = 'llm' | 'observability' | 'appearance' | 'router' | 'oauth';
 
+/** Help text of each settings tab, shown by the (?) at the end of the tab row. */
+const SETTINGS_HELP = {
+  llm: 'settings.helpLlm',
+  observability: 'settings.helpObservability',
+  appearance: 'views.help',
+  router: 'router.help',
+  oauth: 'oauth.help',
+} as const satisfies Record<SettingsTab, UiMessageKey>;
+
 /** Tenant settings (gateway-admin): Composer LLM (ADR-015), observability (ADR-016), appearance (ADR-022), tool router (ADR-025) and app connections (ADR-030). */
 export function SettingsPage() {
   const t = useT();
   const [tab, setTab] = useState<SettingsTab>('llm');
   return (
     <>
-      <PageHeader title={t('settings.title')} subtitle={t('settings.subtitle')} />
+      <PageHeader title={t('settings.title')} help={t('settings.help')} subtitle={t('settings.subtitle')} />
       <Tabs<SettingsTab>
         tabs={[
           { id: 'llm', label: t('settings.tabLlm'), icon: <Sparkles size={20} /> },
@@ -55,6 +64,7 @@ export function SettingsPage() {
         ]}
         value={tab}
         onChange={setTab}
+        help={t(SETTINGS_HELP[tab])}
       />
       {tab === 'llm' ? (
         <LlmSettingsPanel />

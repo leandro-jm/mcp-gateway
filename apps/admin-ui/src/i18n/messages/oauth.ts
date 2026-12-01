@@ -51,6 +51,8 @@ export const oauth = defineMessages('oauth', {
     'oauth.disable': 'Disable',
     'oauth.enable': 'Enable',
     'oauth.disableConfirm': 'Disable {name} on the whole gateway? Every connection of it is revoked.',
+    // help popovers
+    'oauth.help': "Lets apps such as Claude, ChatGPT and IDEs connect with each person’s own account through OAuth: the person signs in, approves the access and can revoke it later. Configure which apps are admitted and how long the access lasts.\n\nThe lists show the apps connected in this tenant and, for platform administrators, every app known to the gateway. Policies still decide which tools each person reaches.",
   },
   'pt-BR': {
     'oauth.tab': 'Conexão de apps',
@@ -101,6 +103,8 @@ export const oauth = defineMessages('oauth', {
     'oauth.disable': 'Desabilitar',
     'oauth.enable': 'Habilitar',
     'oauth.disableConfirm': 'Desabilitar {name} no gateway inteiro? Todas as conexões dele são revogadas.',
+    // help popovers
+    'oauth.help': "Permite que apps como Claude, ChatGPT e IDEs se conectem com a conta de cada pessoa via OAuth: a pessoa faz login, aprova o acesso e pode revogá-lo depois. Configure quais apps são admitidos e quanto tempo o acesso dura.\n\nAs listas mostram os apps conectados neste tenant e, para administradores da plataforma, todos os apps conhecidos pelo gateway. As políticas continuam decidindo quais tools cada pessoa alcança.",
   },
   es: {
     'oauth.tab': 'Conexión de apps',
@@ -151,5 +155,7 @@ export const oauth = defineMessages('oauth', {
     'oauth.disable': 'Deshabilitar',
     'oauth.enable': 'Habilitar',
     'oauth.disableConfirm': '¿Deshabilitar {name} en todo el gateway? Se revocan todas sus conexiones.',
+    // help popovers
+    'oauth.help': "Permite que apps como Claude, ChatGPT e IDEs se conecten con la cuenta de cada persona mediante OAuth: la persona inicia sesión, aprueba el acceso y puede revocarlo después. Configura qué apps se admiten y cuánto dura el acceso.\n\nLas listas muestran las apps conectadas en este tenant y, para los administradores de la plataforma, todas las apps conocidas por el gateway. Las políticas siguen decidiendo qué tools alcanza cada persona.",
   },
 });

@@ -29,6 +29,10 @@ export const servers = defineMessages('servers', {
     'servers.toolsSelected': 'Tools ({count} selected)',
     'servers.patterns': 'Patterns (glob, one per line)',
     'servers.tags': 'Tags',
+    // help popovers
+    'servers.help': "Curated MCP servers: a named catalog of base and composite tools published at its own endpoint. Each server has a mode: full exposes the tools natively; omni exposes search_tools, get_tool_schema and call_tool for incremental discovery.\n\nA server only selects tools; what each client can call is still decided by policies. Open a server to get the connection configuration for Claude and other MCP clients.",
+    'servers.drawerHelpTitle': "MCP server",
+    'servers.drawerHelp': "Define the server: the slug (part of its endpoint), the mode (full or omni), the tools selected by name, glob pattern or tag, and the instructions sent to the client on initialize.\n\nThe connection section shows the endpoint and ready-made configuration for Claude and generic MCP clients. Clients authenticate with an API token.",
   },
   'pt-BR': {
     'servers.title': 'MCP Servers',
@@ -57,6 +61,10 @@ export const servers = defineMessages('servers', {
     'servers.toolsSelected': 'Tools ({count} selecionadas)',
     'servers.patterns': 'Padrões (glob, um por linha)',
     'servers.tags': 'Tags',
+    // help popovers
+    'servers.help': "Servidores MCP curados: um catálogo nomeado de tools base e compostas, publicado em um endpoint próprio. Cada servidor tem um modo: full expõe as tools de forma nativa; omni expõe search_tools, get_tool_schema e call_tool para descoberta incremental.\n\nO servidor só seleciona tools; o que cada cliente pode chamar continua sendo decidido pelas políticas. Abra um servidor para ver a configuração de conexão para o Claude e outros clientes MCP.",
+    'servers.drawerHelpTitle': "Servidor MCP",
+    'servers.drawerHelp': "Defina o servidor: o slug (parte do endpoint), o modo (full ou omni), as tools selecionadas por nome, padrão glob ou tag e as instruções enviadas ao cliente no initialize.\n\nA seção de conexão mostra o endpoint e a configuração pronta para o Claude e clientes MCP genéricos. Os clientes se autenticam com um token de API.",
   },
   es: {
     'servers.title': 'MCP Servers',
@@ -85,5 +93,9 @@ export const servers = defineMessages('servers', {
     'servers.toolsSelected': 'Tools ({count} seleccionadas)',
     'servers.patterns': 'Patrones (glob, uno por línea)',
     'servers.tags': 'Tags',
+    // help popovers
+    'servers.help': "Servidores MCP curados: un catálogo con nombre de tools base y compuestas, publicado en su propio endpoint. Cada servidor tiene un modo: full expone las tools de forma nativa; omni expone search_tools, get_tool_schema y call_tool para descubrimiento incremental.\n\nEl servidor solo selecciona tools; lo que cada cliente puede llamar lo siguen decidiendo las políticas. Abre un servidor para ver la configuración de conexión para Claude y otros clientes MCP.",
+    'servers.drawerHelpTitle': "Servidor MCP",
+    'servers.drawerHelp': "Define el servidor: el slug (parte de su endpoint), el modo (full u omni), las tools seleccionadas por nombre, patrón glob o tag, y las instrucciones enviadas al cliente en initialize.\n\nLa sección de conexión muestra el endpoint y la configuración lista para Claude y clientes MCP genéricos. Los clientes se autentican con un token de API.",
   },
 });

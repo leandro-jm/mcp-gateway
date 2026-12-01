@@ -58,6 +58,10 @@ export const calls = defineMessages('calls', {
     'calls.colExpires': 'Expires',
     'calls.colBy': 'By',
     'calls.explain': 'Explain',
+    // help popovers
+    'calls.help': "Every call through the gateway: tool, agent, subject, decision and timing. Open a call to see what decided it, what was redacted, how much the projection cut and where the time went.\n\nDebug captures record the full request and response of the calls that match a filter for a limited time, to investigate a problem. Captured calls are encrypted, kept for 24 h, and starting, stopping and viewing them is audited.",
+    'calls.drawerHelpTitle': "Call explanation",
+    'calls.drawerHelp': "Why one call ended the way it did: the policy decision and the rule behind it, the PII rules applied, the bytes saved by the projection and the time spent in the gateway and in the upstream API.\n\nPayloads of normal calls are never stored. When tracing is configured, the trace link opens the full distributed trace.",
   },
   'pt-BR': {
     'calls.title': 'Chamadas',
@@ -115,6 +119,10 @@ export const calls = defineMessages('calls', {
     'calls.colExpires': 'Expira',
     'calls.colBy': 'Por',
     'calls.explain': 'Explicar',
+    // help popovers
+    'calls.help': "Todas as chamadas que passam pelo gateway: tool, agente, sujeito, decisão e tempo. Abra uma chamada para ver o que a decidiu, o que foi redigido, quanto a projeção cortou e onde o tempo foi gasto.\n\nCapturas de debug gravam a requisição e a resposta completas das chamadas que casam com um filtro, por tempo limitado, para investigar um problema. As chamadas capturadas são criptografadas, guardadas por 24 h, e iniciar, parar e visualizar é auditado.",
+    'calls.drawerHelpTitle': "Explicação da chamada",
+    'calls.drawerHelp': "Por que uma chamada terminou como terminou: a decisão da política e a regra por trás dela, as regras de PII aplicadas, os bytes economizados pela projeção e o tempo gasto no gateway e na API de origem.\n\nPayloads de chamadas normais nunca são guardados. Quando o tracing está configurado, o link do trace abre o trace distribuído completo.",
   },
   es: {
     'calls.title': 'Llamadas',
@@ -172,5 +180,9 @@ export const calls = defineMessages('calls', {
     'calls.colExpires': 'Expira',
     'calls.colBy': 'Por',
     'calls.explain': 'Explicar',
+    // help popovers
+    'calls.help': "Todas las llamadas que pasan por el gateway: tool, agente, sujeto, decisión y tiempo. Abre una llamada para ver qué la decidió, qué se redactó, cuánto recortó la proyección y dónde se fue el tiempo.\n\nLas capturas de debug graban la solicitud y la respuesta completas de las llamadas que coinciden con un filtro, por tiempo limitado, para investigar un problema. Las llamadas capturadas se cifran, se guardan 24 h, y iniciarlas, detenerlas y verlas queda auditado.",
+    'calls.drawerHelpTitle': "Explicación de la llamada",
+    'calls.drawerHelp': "Por qué una llamada terminó como terminó: la decisión de la política y la regla detrás de ella, las reglas de PII aplicadas, los bytes ahorrados por la proyección y el tiempo pasado en el gateway y en la API de origen.\n\nLos payloads de las llamadas normales nunca se guardan. Cuando el tracing está configurado, el enlace del trace abre el trace distribuido completo.",
   },
 });

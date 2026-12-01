@@ -29,7 +29,7 @@ export function AuditPage() {
   const set = (k: keyof typeof filters) => (e: { target: { value: string } }) => setFilters((f) => ({ ...f, [k]: e.target.value }));
   return (
     <>
-      <PageHeader title={t('audit.title')} subtitle={t('audit.subtitle')} />
+      <PageHeader title={t('audit.title')} help={t('audit.help')} subtitle={t('audit.subtitle')} />
       <Tabs tabs={[{ id: 'events', label: t('audit.tabEvents'), icon: <ScrollText size={20} /> }]} value="events" onChange={() => undefined} />
       <div className="content">
         <div className="toolbar">

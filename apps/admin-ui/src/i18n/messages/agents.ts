@@ -57,6 +57,9 @@ export const agents = defineMessages('agents', {
     'agents.noOutcomes': 'No outcome reported. Clients report it with the report_outcome meta-tool or POST /v1/outcomes.',
     'agents.colOutcome': 'Outcome',
     'agents.colReason': 'Reason',
+    // help popovers
+    'agents.sessionsHelp': "A session groups the calls one agent made over one MCP connection: the agent, the subject, the endpoint, how many calls and errors, and which tools it used. Open a session to follow what the agent did call by call, like a debugger.\n\nSessions need the session id option enabled in Settings, Observability tab.",
+    'agents.insightsHelp': "What the gateway learns from agent behavior. Patterns flags bad habits such as repeated failing calls. Suggestions proposes composite tools for sequences agents keep repeating. Co-usage shows tools used one after the other. Outcomes shows the success rate that clients report with report_outcome.\n\nUse it to improve tool descriptions, create composites and find tools that confuse agents.",
   },
   'pt-BR': {
     'agents.sessionsTitle': 'Sessões',
@@ -113,6 +116,9 @@ export const agents = defineMessages('agents', {
     'agents.noOutcomes': 'Nenhum resultado informado. Os clientes informam com a meta-tool report_outcome ou com POST /v1/outcomes.',
     'agents.colOutcome': 'Resultado',
     'agents.colReason': 'Motivo',
+    // help popovers
+    'agents.sessionsHelp': "Uma sessão agrupa as chamadas que um agente fez em uma conexão MCP: o agente, o sujeito, o endpoint, quantas chamadas e erros e quais tools usou. Abra uma sessão para acompanhar o que o agente fez chamada a chamada, como um debugger.\n\nAs sessões dependem da opção de session id ativa em Configurações, aba Observabilidade.",
+    'agents.insightsHelp': "O que o gateway aprende com o comportamento dos agentes. Padrões aponta maus hábitos, como chamadas que falham repetidamente. Sugestões propõe tools compostas para sequências que os agentes sempre repetem. Co-uso mostra tools usadas uma depois da outra. Resultados mostra a taxa de sucesso que os clientes reportam com report_outcome.\n\nUse para melhorar descrições de tools, criar compostas e achar tools que confundem os agentes.",
   },
   es: {
     'agents.sessionsTitle': 'Sesiones',
@@ -169,5 +175,8 @@ export const agents = defineMessages('agents', {
     'agents.noOutcomes': 'Ningún resultado informado. Los clientes lo informan con la meta-tool report_outcome o con POST /v1/outcomes.',
     'agents.colOutcome': 'Resultado',
     'agents.colReason': 'Motivo',
+    // help popovers
+    'agents.sessionsHelp': "Una sesión agrupa las llamadas que un agente hizo en una conexión MCP: el agente, el sujeto, el endpoint, cuántas llamadas y errores y qué tools usó. Abre una sesión para seguir lo que hizo el agente llamada a llamada, como un debugger.\n\nLas sesiones requieren la opción de session id activa en Configuración, pestaña Observabilidad.",
+    'agents.insightsHelp': "Lo que el gateway aprende del comportamiento de los agentes. Patrones señala malos hábitos, como llamadas que fallan repetidamente. Sugerencias propone tools compuestas para secuencias que los agentes siempre repiten. Co-uso muestra tools usadas una tras otra. Resultados muestra la tasa de éxito que los clientes reportan con report_outcome.\n\nÚsalo para mejorar descripciones de tools, crear compuestas y encontrar tools que confunden a los agentes.",
   },
 });

@@ -19,7 +19,7 @@ export function TokensPage() {
   return (
     <>
       <PageHeader
-        title={t('tokens.title')}
+        title={t('tokens.title')} help={t('tokens.help')}
         subtitle={rich(t, 'tokens.subtitle', {
           user: <span className="mono">{me.sub}</span>,
           header: <span className="mono">Authorization: Bearer &lt;token&gt;</span>,
