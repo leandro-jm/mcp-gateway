@@ -71,7 +71,11 @@ const VERBS = new Set([
   'put',
 ]);
 
-const AUTH_HEADERS = new Set(['authorization', 'proxy-authorization', 'cookie']);
+/**
+ * Headers the agent must never control: credentials (applied by the gateway), hop-by-hop and
+ * framing headers, and the ones upstreams trust for the caller's identity or address.
+ */
+export const RESERVED_HEADERS = /^(authorization|proxy-authorization|cookie|host|content-length|transfer-encoding|connection|te|upgrade|forwarded|x-forwarded-.*|x-real-ip|x-client-ip)$/i;
 
 // ---------------------------------------------------------------- utilities
 
@@ -320,7 +324,7 @@ interface InputBuild {
 }
 
 function authParamNames(spec: NormalizedSpec): { headers: Set<string>; query: Set<string> } {
-  const headers = new Set(AUTH_HEADERS);
+  const headers = new Set<string>();
   const query = new Set<string>();
   for (const s of Object.values(spec.securitySchemes)) {
     if (s.type === 'apiKey' && s.name) (s.in === 'query' ? query : headers).add(s.name.toLowerCase());
@@ -339,7 +343,7 @@ function buildInput(spec: NormalizedSpec, op: NormalizedOperation, ctx: SchemaCt
   );
   for (const p of ordered) {
     if (p.in === 'cookie') continue;
-    if (p.in === 'header' && auth.headers.has(p.name.toLowerCase())) continue;
+    if (p.in === 'header' && (RESERVED_HEADERS.test(p.name) || auth.headers.has(p.name.toLowerCase()))) continue;
     if (p.in === 'query' && auth.query.has(p.name.toLowerCase())) continue;
     let field = fieldName(p.name, p.in);
     if (field in properties) field = `${field}_${p.in}`;

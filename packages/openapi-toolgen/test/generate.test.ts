@@ -97,6 +97,26 @@ describe('tool generation', () => {
     expect(tools[0]!.outputSchema).toBeNull();
   });
 
+  it('excludes reserved headers the agent must not forge (identity, address, framing)', async () => {
+    const reserved = ['X-Forwarded-For', 'x-forwarded-host', 'Forwarded', 'X-Real-IP', 'X-Client-IP', 'Host', 'Content-Length', 'Transfer-Encoding', 'Connection'];
+    const { tools } = await gen(
+      miniSpec({
+        '/x': {
+          get: {
+            operationId: 'getX',
+            parameters: [
+              ...reserved.map((name) => ({ name, in: 'header', schema: { type: 'string' } })),
+              { name: 'X-Request-Id', in: 'header', schema: { type: 'string' } },
+            ],
+            responses: { '200': { description: 'ok' } },
+          },
+        },
+      }),
+    );
+    expect(Object.keys(tools[0]!.inputSchema.properties as object)).toEqual(['x_request_id']);
+    expect(tools[0]!.operationRef.mapping?.params.map((p) => p.name)).toEqual(['X-Request-Id']);
+  });
+
   it('body with a name collision goes into the body field', async () => {
     const { tools } = await gen(
       miniSpec({
