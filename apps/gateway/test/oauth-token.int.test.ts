@@ -139,6 +139,16 @@ describe('OAuth token, revocation and registration (F20.7, ADR-030)', () => {
     expect((await refresh(second.body.refresh_token as string)).status).toBe(400);
   });
 
+  it('issues the narrower scope requested on refresh (RFC 6749 §6) and keeps the grant for the next refresh', async () => {
+    const first = await exchange(await codeFor(await newUser()));
+    const narrowed = await refresh(first.body.refresh_token as string, { scope: 'mcp' });
+    expect(narrowed.status).toBe(200);
+    expect(narrowed.body.scope).toBe('mcp');
+    expect((await listTools(narrowed.body.access_token as string)).status).toBe(200);
+    const next = await refresh(narrowed.body.refresh_token as string);
+    expect(next.body.scope).toBe('mcp offline_access');
+  });
+
   it('does not rotate a refresh token presented by another client', async () => {
     const first = await exchange(await codeFor(await newUser()));
     const stolen = await refresh(first.body.refresh_token as string, { client_id: OTHER });
