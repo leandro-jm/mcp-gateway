@@ -319,8 +319,9 @@ export function createServices(
     callEvents,
     analytics: new PgAnalyticsStore(dbHandle.db),
     debug,
-    clientMetadataFetcher:
-      overrides.clientMetadataFetcher ?? httpClientMetadataFetcher({ allowPrivate: config.NETWORK_ALLOW_PRIVATE, allowedHosts: [] }),
+    // CIMD documents are public by definition and anyone picks the `client_id` URL: never the
+    // private network, whatever NETWORK_ALLOW_PRIVATE allows for upstreams (ADR-003 T17)
+    clientMetadataFetcher: overrides.clientMetadataFetcher ?? httpClientMetadataFetcher({ allowPrivate: false, allowedHosts: [] }),
     async start() {
       await registry.start();
       await artifacts.init();
