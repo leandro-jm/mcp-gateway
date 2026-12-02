@@ -49,6 +49,9 @@ describe('security: observability stores no clear-text PII', () => {
         await c.callTool({ name: 'call_tool', arguments: { name: 'rh_colaborador_get', arguments: { id: colab.id } } });
         await c.callTool({ name: 'call_tool', arguments: { name: 'rh_colaboradores_list', arguments: { nome: colab.email } } });
         for (let j = 0; j < 3; j++) await c.callTool({ name: 'call_tool', arguments: { name: 'rh_colaborador_get', arguments: { id: colab.cpf } } });
+        // an agent may put anything in a tool name (security review 2026-12)
+        await c.callTool({ name: 'call_tool', arguments: { name: colab.cpf, arguments: {} } });
+        await c.callTool({ name: 'call_tool', arguments: { name: colab.email, arguments: {} } });
         await c.callTool({ name: 'report_outcome', arguments: { outcome: 'partial', reason_code: 'wrong_data' } });
       } finally {
         await c.close();
