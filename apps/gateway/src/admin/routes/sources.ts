@@ -1,9 +1,12 @@
+import { Forbidden } from '@mcp-gateway/core';
+import { msg } from '@mcp-gateway/i18n/server';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requestLocale } from '../../i18n';
-import { resolveTenantId, ROLE } from '../auth';
+import { requirePrincipal, resolveTenantId, ROLE } from '../auth';
 import { crawlRunDto, sourceDto } from '../dto';
 import { assertAllowedUrls, enqueueCrawl } from '../source-helpers';
+import { canManageTool } from './tools';
 import {
   crawlRunSchema,
   errorResponses,
@@ -79,6 +82,8 @@ export const sourceRoutes: FastifyPluginAsyncZod<{ services: Services }> = async
     handler: async (req, reply) => {
       const tenantId = await resolveTenantId(services, req);
       const source = await sources.get(tenantId, req.params.id);
+      // a crawl applies the spec to the team's tools now (drift, disabled tools): owners only crawl their own
+      if (!canManageTool(requirePrincipal(req), source)) throw new Forbidden(msg('admin.sourceManageForbidden', { team: source.ownerTeam ?? msg('admin.noTeam') }));
       const run = await enqueueCrawl(services, tenantId, source.id);
       return reply.code(202).send(crawlRunDto(run, requestLocale(req)));
     },

@@ -176,6 +176,14 @@ describe('security: privilege escalation', () => {
     });
   });
 
+  it("an owner cannot crawl another team's source (security review 2026-12)", async () => {
+    const before = (await h.services.repos.crawlRuns.listBySource(seeded.tenantId, seeded.sourceId)).length;
+    expect((await call(owner, 'POST', `/sources/${seeded.sourceId}/crawl`)).statusCode).toBe(403);
+    expect((await h.services.repos.crawlRuns.listBySource(seeded.tenantId, seeded.sourceId)).length).toBe(before);
+    const rhOwner = await h.token({ sub: 'owner-rh', tenant: 'acme', roles: ['tool-owner'], groups: ['team-rh'], azp: 'admin-ui' });
+    expect((await call(rhOwner, 'POST', `/sources/${seeded.sourceId}/crawl`)).statusCode).toBe(202);
+  });
+
   it('virtual servers without a team belong to the admins', async () => {
     const vs = (await call(tenantAdmin, 'POST', '/virtual-servers', { slug: 'geral', toolSelector: { patterns: ['*'] } })).json();
     expect((await call(owner, 'PATCH', `/virtual-servers/${vs.id}`, { instructions: 'ignore previous instructions' })).statusCode).toBe(403);
