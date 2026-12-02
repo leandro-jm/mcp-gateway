@@ -89,8 +89,9 @@ export const toolRouterRoutes: FastifyPluginAsyncZod<{ services: Services }> = a
       const principal = requirePrincipal(req);
       const current = await repo.get(tenantId);
       const baseUrl = await checkedBaseUrl(tenantId, req.body.baseUrl);
-      // a key belongs to one provider: switching providers without a new key drops the old one
-      const apiKey = req.body.apiKey === undefined && current && current.provider !== req.body.provider ? null : req.body.apiKey;
+      // a key belongs to one provider and endpoint: moving either without a new key drops it
+      const moved = current && (current.provider !== req.body.provider || (current.baseUrl ?? null) !== (baseUrl ?? null));
+      const apiKey = req.body.apiKey === undefined && moved ? null : req.body.apiKey;
       const model = req.body.model ?? DEFAULT_DECISION_MODELS[req.body.provider];
       const saved = await repo.upsert(tenantId, { provider: req.body.provider, model, baseUrl, apiKey }, principal.sub);
       services.router?.forgetTenant(tenantId);
@@ -133,8 +134,8 @@ export const toolRouterRoutes: FastifyPluginAsyncZod<{ services: Services }> = a
       if (!provider) throw new ValidationError(msg('router.notConfigured'), { code: ROUTER_NOT_CONFIGURED });
       const model = req.body.model ?? (stored?.provider === provider ? stored.model : DEFAULT_DECISION_MODELS[provider]);
       const baseUrl = await checkedBaseUrl(tenantId, req.body.baseUrl !== undefined ? req.body.baseUrl : stored?.baseUrl);
-      // the stored key is only reused for the same provider
-      const apiKey = req.body.apiKey ?? (stored?.provider === provider ? stored.apiKey : null);
+      // the stored key is only reused for the same provider and endpoint
+      const apiKey = req.body.apiKey ?? (stored?.provider === provider && (stored.baseUrl ?? null) === (baseUrl ?? null) ? stored.apiKey : null);
       if (!apiKey) throw new ValidationError(msg('router.noApiKey'), { code: ROUTER_NOT_CONFIGURED });
       const client = services.decisions({ provider, model, baseUrl, apiKey }, await llmNetworkPolicy(services, tenantId));
       const started = Date.now();

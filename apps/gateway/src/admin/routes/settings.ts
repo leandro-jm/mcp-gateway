@@ -54,8 +54,10 @@ export const settingsRoutes: FastifyPluginAsyncZod<{ services: Services }> = asy
       const principal = requirePrincipal(req);
       const current = await repo.get(tenantId);
       const baseUrl = await baseUrlFor(tenantId, req.body);
-      // a key belongs to one provider: switching providers without a new key drops the old one
-      const apiKey = req.body.apiKey === undefined && current && current.provider !== req.body.provider ? null : req.body.apiKey;
+      // a key belongs to one provider and endpoint: moving either without a new key drops the old
+      // one (otherwise the write-only key could be sent to a server the admin controls)
+      const moved = current && (current.provider !== req.body.provider || (current.baseUrl ?? null) !== baseUrl);
+      const apiKey = req.body.apiKey === undefined && moved ? null : req.body.apiKey;
       const saved = await repo.upsert(tenantId, { ...req.body, baseUrl, apiKey }, principal.sub);
       await services.repos.audit.record(tenantId, {
         action: 'settings.llm.update',
@@ -96,8 +98,8 @@ export const settingsRoutes: FastifyPluginAsyncZod<{ services: Services }> = asy
       if (!provider || !model) throw new ValidationError(msg('llm.notConfigured'), { code: LLM_NOT_CONFIGURED });
       const draft = { ...req.body, provider, baseUrl: req.body.baseUrl ?? stored?.baseUrl ?? null };
       const baseUrl = await baseUrlFor(tenantId, draft);
-      // the stored key is only reused for the same provider
-      const apiKey = req.body.apiKey ?? (stored?.provider === provider ? stored.apiKey : null);
+      // the stored key is only reused for the same provider and endpoint
+      const apiKey = req.body.apiKey ?? (stored?.provider === provider && (stored.baseUrl ?? null) === baseUrl ? stored.apiKey : null);
       if (!apiKey) throw new ValidationError(msg('llm.noApiKey'), { code: LLM_NOT_CONFIGURED });
       const client = services.llm(
         { provider, model, baseUrl, apiKey, jsonMode: req.body.jsonMode ?? stored?.jsonMode ?? 'schema' },
