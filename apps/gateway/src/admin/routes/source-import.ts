@@ -13,6 +13,7 @@ import type { JsonObject, Source } from '@mcp-gateway/db';
 import { isMessage } from '@mcp-gateway/i18n';
 import { msg, translate, type ServerMessage } from '@mcp-gateway/i18n/server';
 import { fetchSpec } from '@mcp-gateway/net';
+import { isYamlText, parseYamlIsolated, YamlParseError } from '../yaml-isolated';
 import { canonicalJson, generateTools, parseSpec } from '@mcp-gateway/openapi-toolgen';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { z } from 'zod';
@@ -60,14 +61,32 @@ function originWarning(result: ImportResult, baseUrl: string): ServerMessage[] {
   return [msg('import.originMismatch', { origin, baseUrl })];
 }
 
+const YAML_TIMEOUT_MS = 15_000;
+
 /** Source import from OpenAPI, cURL, Postman or HAR (ADR-014). */
 export const sourceImportRoutes: FastifyPluginAsyncZod<{ services: Services }> = async (app, { services }) => {
   const { sources } = services.repos;
   const tags = ['sources'];
   const bodyLimit = services.config.IMPORT_MAX_BYTES;
 
+  /** YAML in a worker with a timeout: the parser is superlinear and would block every tenant. */
+  async function yaml(text: string): Promise<unknown> {
+    try {
+      return await parseYamlIsolated(text, { timeoutMs: YAML_TIMEOUT_MS });
+    } catch (err) {
+      if (!(err instanceof YamlParseError)) throw err;
+      throw new ValidationError(
+        err.timedOut ? msg('import.yamlTooSlow', { seconds: YAML_TIMEOUT_MS / 1000 }) : msg('import.invalidJson', { error: err.message.slice(0, 200) }),
+      );
+    }
+  }
+
   async function convert(tenantId: string, input: ImportInput): Promise<ImportResult> {
-    if (input.kind === 'text') return asValidation(() => parseImportText(input.text, input.format));
+    if (input.kind === 'text') {
+      // YAML is parsed off the event loop and handed on as JSON (security review 2026-12)
+      const text = isYamlText(input.text) ? JSON.stringify(await yaml(input.text)) : input.text;
+      return asValidation(() => parseImportText(text, input.format));
+    }
     await assertAllowedUrls(services, tenantId, [input.url]);
     const credential = input.credentialId ? await services.repos.credentials.getDecrypted(tenantId, input.credentialId) : undefined;
     const network = await tenantNetworkPolicy(services, tenantId);
@@ -76,6 +95,7 @@ export const sourceImportRoutes: FastifyPluginAsyncZod<{ services: Services }> =
         timeoutMs: services.config.IMPORT_FETCH_TIMEOUT_MS,
         maxBytes: services.config.IMPORT_MAX_BYTES,
         network,
+        parseYaml: yaml,
         ...(credential ? { credential } : {}),
       });
       return importDocument(doc, input.format);
