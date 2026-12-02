@@ -1,4 +1,4 @@
-import { stepExpressions, type CompositeDefinition, type Issue } from '@mcp-gateway/composition';
+import { compileExpr, stepExpressions, type CompositeDefinition, type Issue } from '@mcp-gateway/composition';
 import { msg } from '@mcp-gateway/i18n/server';
 
 /**
@@ -7,7 +7,34 @@ import { msg } from '@mcp-gateway/i18n/server';
  */
 export const FORBIDDEN_FUNCTIONS = ['$eval', '$pad'] as const;
 
-const FORBIDDEN = /\$(eval|pad)\s*\(/g;
+const FORBIDDEN_NAMES = new Set<string>(FORBIDDEN_FUNCTIONS.map((f) => f.slice(1)));
+
+/** Fallback for an expression that does not parse (`validateComposite` already reports the syntax error). */
+const FORBIDDEN_TEXT = /\$(eval|pad)\b/g;
+
+/**
+ * Forbidden functions referenced anywhere in the expression. A function is a value in JSONata,
+ * so any variable reference counts, not only a direct call: `$map([$eval], …)`, `$e := $eval`.
+ */
+function forbiddenIn(expr: string): string[] {
+  let ast: unknown;
+  try {
+    ast = compileExpr(expr).ast();
+  } catch {
+    return [...expr.matchAll(FORBIDDEN_TEXT)].map((m) => `$${m[1]}`);
+  }
+  const found: string[] = [];
+  const seen = new WeakSet<object>();
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== 'object' || seen.has(node)) return;
+    seen.add(node);
+    const n = node as { type?: unknown; value?: unknown };
+    if (n.type === 'variable' && typeof n.value === 'string' && FORBIDDEN_NAMES.has(n.value)) found.push(`$${n.value}`);
+    for (const child of Object.values(node)) walk(child);
+  };
+  walk(ast);
+  return found;
+}
 
 export interface LintContext {
   /** Names of the tools that already exist in the tenant. */
@@ -22,7 +49,7 @@ export function lintGenerated(def: CompositeDefinition, ctx: LintContext): Issue
   if (ctx.existingNames.has(def.name)) issues.push({ path: 'name', message: msg('composer.nameTaken', { name: def.name }) });
 
   const forbidden = (path: string, exprs: string[]) => {
-    const found = new Set(exprs.flatMap((e) => [...e.matchAll(FORBIDDEN)].map((m) => `$${m[1]}`)));
+    const found = new Set(exprs.flatMap(forbiddenIn));
     for (const fn of found) issues.push({ path, message: msg('composer.forbiddenFunction', { fn }) });
   };
 

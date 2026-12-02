@@ -137,4 +137,29 @@ describe('lint of generated composites (F14.4)', () => {
       'output|composer.forbiddenFunction|{"fn":"$eval"}',
     ]);
   });
+
+  it.each([
+    ['$map([$eval], function($f){ $f($input.q) })', '$eval'],
+    ['$eval/**/($input.q)', '$eval'],
+    ['$single([$pad])("", 10)', '$pad'],
+    ['$string(( $e := $eval; $e($input.q) ))', '$eval'],
+    ['$lookup({"f": $pad}, "f")("", 10)', '$pad'],
+  ])('rejects any reference to a forbidden function, not just a direct call: %s', (expr, fn) => {
+    const def = parseComposite({ name: 'rh_novo', description: 'd', steps: [{ id: 'a', tool: 'rh_colaborador_get', args: { id: expr } }] });
+    expect(lintGenerated(def, ctx).map((i) => [i.path, i.message.key, i.message.params])).toEqual([['steps[0](a)', 'composer.forbiddenFunction', { fn }]]);
+  });
+
+  it('does not flag names that merely contain a forbidden one', () => {
+    const def = parseComposite({
+      name: 'rh_novo',
+      description: 'd',
+      steps: [{ id: 'a', tool: 'rh_colaborador_get', args: { id: '$input.evaluation & $padding & "$eval("' } }],
+    });
+    expect(lintGenerated(def, ctx)).toEqual([]);
+  });
+
+  it('still flags a forbidden function in an expression that does not parse', () => {
+    const def = parseComposite({ name: 'rh_novo', description: 'd', steps: [{ id: 'a', tool: 'rh_colaborador_get', args: { id: '$eval($input.q' } }] });
+    expect(lintGenerated(def, ctx).map((i) => i.message.params)).toEqual([{ fn: '$eval' }]);
+  });
 });
