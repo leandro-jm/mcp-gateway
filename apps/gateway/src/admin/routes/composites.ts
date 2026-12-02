@@ -6,6 +6,7 @@ import {
   parseComposite,
   compositeGraph,
   type CompositeDefinition,
+  type StepCall,
   type StepError,
 } from '@mcp-gateway/composition';
 import { applyOverrides, Forbidden, NotFound, readTrafficSettings, UpstreamError, ValidationError } from '@mcp-gateway/core';
@@ -233,6 +234,8 @@ export const compositeRoutes: FastifyPluginAsyncZod<{ services: Services }> = as
       try {
         const r = await executeComposite(def, req.body.input, {
           locale,
+          // non-admins see the step values as a real call would show them (each step tool's rules)
+          ...(rawVisible ? {} : { presentStep: (call: StepCall, value: unknown) => executor.presentStep(ctx, byName.get(call.tool)!, value) }),
           callStep: async (call) => {
             const st = byName.get(call.tool);
             if (!st || st.state !== 'enabled') throw new ValidationError(msg('admin.stepToolUnavailable', { tool: call.tool }));

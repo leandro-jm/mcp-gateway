@@ -20,6 +20,12 @@ export interface ExecuteLimits {
 
 export interface ExecuteOptions {
   callStep(call: StepCall): Promise<unknown>;
+  /**
+   * What the outside sees of a step result: its report and the `output` mapping. Arguments and
+   * conditions of the next steps keep the value `callStep` returned (chaining needs raw ids),
+   * while the caller applies the step tool's own redaction and projection here.
+   */
+  presentStep?(call: StepCall, value: unknown): Promise<unknown>;
   limits?: Partial<ExecuteLimits>;
   /** Cache by (tool, args) within the same execution. */
   cache?: boolean;
@@ -124,20 +130,24 @@ export async function executeComposite(def: CompositeDefinition, input: Record<s
   const controller = new AbortController();
   const steps: Record<string, StepReport> = {};
   const values: Record<string, unknown> = {};
-  const cache = new Map<string, Promise<unknown>>();
+  /** Step values as presented to the outside (`presentStep`); `values` keeps the raw ones for chaining. */
+  const shown: Record<string, unknown> = {};
+  const cache = new Map<string, Promise<{ raw: unknown; shown: unknown }>>();
   let calls = 0;
   let bytes = 0;
   const byId = new Map(def.steps.map((s) => [s.id, s]));
   const promises = new Map<string, Promise<void>>();
 
-  const call = async (step: CompositeStep, args: Record<string, unknown>, index?: number): Promise<unknown> => {
+  const call = async (step: CompositeStep, args: Record<string, unknown>, index?: number): Promise<{ raw: unknown; shown: unknown }> => {
     calls += 1;
     if (calls > limits.maxCalls) throw new CompositeError(msg('composition.callLimit', { max: limits.maxCalls }), step.id, 'LIMIT_CALLS');
     const key = `${step.tool}:${JSON.stringify(args)}`;
-    if (opts.cache !== false && cache.has(key)) return cache.get(key);
+    if (opts.cache !== false && cache.has(key)) return cache.get(key)!;
     const p = (async () => {
-      const req = opts.callStep({ stepId: step.id, tool: step.tool, args, ...(index !== undefined ? { index } : {}), signal: controller.signal });
-      return step.timeout_ms ? withTimeout(req, step.timeout_ms, msg('composition.stepTimeout', { step: step.id, ms: step.timeout_ms })) : req;
+      const stepCall: StepCall = { stepId: step.id, tool: step.tool, args, ...(index !== undefined ? { index } : {}), signal: controller.signal };
+      const req = opts.callStep(stepCall);
+      const raw = await (step.timeout_ms ? withTimeout(req, step.timeout_ms, msg('composition.stepTimeout', { step: step.id, ms: step.timeout_ms })) : req);
+      return { raw, shown: opts.presentStep ? await opts.presentStep(stepCall, raw) : raw };
     })();
     if (opts.cache !== false) cache.set(key, p);
     return p;
@@ -161,35 +171,41 @@ export async function executeComposite(def: CompositeDefinition, input: Record<s
           report.value = step.default ?? null;
           // Without a default it stays undefined: JSONata omits the field from the output.
           values[step.id] = step.default;
+          shown[step.id] = step.default;
           return;
         }
         const before = calls;
+        let result: { raw: unknown; shown: unknown };
         if (step.foreach) {
           const raw = await evalExpr(step.foreach.items, bindings);
           const items = raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
           if (items.length > step.foreach.max_items) {
             throw new CompositeError(msg('composition.foreachLimit', { step: step.id, count: items.length, max: step.foreach.max_items }), step.id, 'LIMIT_FOREACH');
           }
-          report.value = await mapLimit(items, step.foreach.concurrency, async (item, index) => {
+          const results = await mapLimit(items, step.foreach.concurrency, async (item, index) => {
             const args = (await resolveArgs(step.args, { ...bindings, [step.foreach!.as]: item, index })) as Record<string, unknown>;
             return call(step, args, index);
           });
+          result = { raw: results.map((r) => r.raw), shown: results.map((r) => r.shown) };
         } else {
           const args = (await resolveArgs(step.args, bindings)) as Record<string, unknown>;
-          report.value = await call(step, args);
+          result = await call(step, args);
         }
         report.calls = calls - before;
-        bytes += Buffer.byteLength(JSON.stringify(report.value) ?? '');
+        bytes += Buffer.byteLength(JSON.stringify(result.raw) ?? '');
         if (bytes > limits.maxIntermediateBytes) {
           throw new CompositeError(msg('composition.intermediateBytes', { max: limits.maxIntermediateBytes }), step.id, 'LIMIT_BYTES');
         }
-        values[step.id] = report.value;
+        report.value = result.shown;
+        values[step.id] = result.raw;
+        shown[step.id] = result.shown;
       } catch (err) {
         const e = CompositeError.from(err, step.id);
         report.status = 'failed';
         report.value = null;
         report.error = { message: e.message, ...(e.code ? { code: e.code } : {}), msg: e.msg };
         values[step.id] = null;
+        shown[step.id] = null;
         if (def.failure_mode === 'abort') throw new CompositeError(msg('composition.stepFailed', { step: step.id, error: e.msg }), step.id, e.code, e.cause ?? e);
       } finally {
         report.durationMs = Date.now() - t0;
@@ -210,12 +226,13 @@ export async function executeComposite(def: CompositeDefinition, input: Record<s
       if (!steps[s.id] || (steps[s.id]!.status === 'ok' && !(s.id in values))) {
         steps[s.id] = { status: 'failed', value: null, error: { message: translate(GLOBAL_TIMEOUT), code: 'TIMEOUT', msg: GLOBAL_TIMEOUT }, calls: 0, startedAt: 0, durationMs: 0 };
         values[s.id] = null;
+        shown[s.id] = null;
       }
     }
   }
 
   const errors = Object.fromEntries(Object.entries(steps).filter(([, r]) => r.error).map(([id, r]) => [id, r.error!]));
-  let output = def.output ? await evalExpr(def.output, { input, steps: values }) : { ...values };
+  let output = def.output ? await evalExpr(def.output, { input, steps: shown }) : { ...shown };
   if (output === undefined) output = null;
   if (def.failure_mode === 'partial' && Object.keys(errors).length && output && typeof output === 'object' && !Array.isArray(output)) {
     // embedded in the tool result read by the agent: rendered in the caller's locale, without the raw Message

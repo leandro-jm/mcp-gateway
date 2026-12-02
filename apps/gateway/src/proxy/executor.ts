@@ -739,9 +739,24 @@ export class ToolExecutor {
   }
 
   /**
+   * A composite step's result as the outside may see it (composite output, dry-run report): the
+   * step tool's own PII rules (tool and source scope) and projection apply, as in a direct call
+   * of that tool. The composite keeps the raw value only to chain the next steps.
+   */
+  async presentStep(ctx: Pick<CallContext, 'tenantId' | 'snapshot' | 'principal'>, step: SnapshotTool, body: unknown): Promise<unknown> {
+    const pii = { tenantId: ctx.tenantId, snapshot: ctx.snapshot, locale: ctx.principal.locale, subject: ctx.principal.sub };
+    const redacted = (await this.deps.pii.redactResponse(pii, step, body)).value;
+    const projection = activeProjection(ctx.snapshot, step.id);
+    if (!projection) return redacted;
+    const opts = { include: projection.include, exclude: projection.exclude, maxArrayItems: projection.maxArrayItems, maxBytes: projection.maxBytes };
+    return project(redacted, opts, { locale: ctx.principal.locale }).value;
+  }
+
+  /**
    * Composite tool (F7b.3/F7b.4): runs the DAG calling the base tools with the caller's
-   * identity (authz per step). Raw data stays in memory; redaction, projection and offload
-   * happen once, on the final output. Each step is its own event, linked by `parent_call_id`.
+   * identity (authz per step). Raw data stays in memory to chain the steps; each step result is
+   * redacted and projected under its own tool's rules (`presentStep`) before the output mapping,
+   * and the composite's rules, projection and offload apply on the final output. Each step is its own event, linked by `parent_call_id`.
    */
   protected async runComposite(ctx: CallContext, tool: SnapshotTool, input: Record<string, unknown>, rec: CallRecorder): Promise<UpstreamResult> {
     const comp = ctx.snapshot.composites.find((c) => c.toolId === tool.id);
@@ -772,6 +787,7 @@ export class ToolExecutor {
       const result = await executeComposite(def, input, {
         limits: { maxCalls: limits.maxCalls, maxIntermediateBytes: limits.maxIntermediateBytes },
         locale: ctx.principal.locale,
+        presentStep: (call, value) => this.presentStep(ctx, byName.get(call.tool)!, value),
         callStep: async (call) => {
           const st = byName.get(call.tool)!;
           const stepRec = new CallRecorder(ctx, { kind: 'composite_step', toolName: st.name, parentCallId: rec.callId });
