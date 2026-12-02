@@ -30,6 +30,8 @@ export const composition = defineMessages('composition', {
     'composition.stepTimeout': 'step {step} exceeded {ms} ms',
     'composition.timeout': 'composition exceeded {ms} ms',
     'composition.exprLimit': 'expression exceeded the evaluation limits ({reason})',
+    'composition.unsafeRegex':
+      'regular expression not accepted: {pattern}. Use at most {max} characters, without nested quantifiers, quantified alternations or backreferences',
   },
   'pt-BR': {
     'composition.issue': '{path}: {message}',
@@ -59,6 +61,8 @@ export const composition = defineMessages('composition', {
     'composition.stepTimeout': 'step {step} excedeu {ms} ms',
     'composition.timeout': 'composição excedeu {ms} ms',
     'composition.exprLimit': 'expressão excedeu os limites de avaliação ({reason})',
+    'composition.unsafeRegex':
+      'expressão regular não aceita: {pattern}. Use no máximo {max} caracteres, sem quantificadores aninhados, alternâncias quantificadas ou referências retroativas',
   },
   es: {
     'composition.issue': '{path}: {message}',
@@ -88,5 +92,7 @@ export const composition = defineMessages('composition', {
     'composition.stepTimeout': 'el step {step} superó {ms} ms',
     'composition.timeout': 'la composición superó {ms} ms',
     'composition.exprLimit': 'la expresión superó los límites de evaluación ({reason})',
+    'composition.unsafeRegex':
+      'expresión regular no aceptada: {pattern}. Use como máximo {max} caracteres, sin cuantificadores anidados, alternancias cuantificadas ni referencias inversas',
   },
 });

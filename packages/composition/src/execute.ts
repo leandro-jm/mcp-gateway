@@ -71,12 +71,16 @@ async function evalExpr(expr: string, bindings: Record<string, unknown>): Promis
   let v: unknown;
   try {
     v = await compileExpr(expr).evaluate({}, bindings);
-  } catch (err) {
+  } catch (thrown) {
+    // `$eval` wraps the errors of the expression it evaluates (D3121, nested `error`)
+    let err = thrown;
+    while ((err as { code?: unknown } | null)?.code === 'D3121' && (err as { error?: unknown }).error) err = (err as { error: unknown }).error;
+    if (err instanceof CompositeError) throw err; // e.g. an unsafe regex refused by `SafeRegexEngine`
     const e = err as { code?: unknown; message?: unknown } | null;
     if (typeof e?.code === 'string' && EXPR_LIMIT_CODES.has(e.code)) {
       throw new CompositeError(msg('composition.exprLimit', { reason: String(e.message ?? e.code) }), undefined, 'LIMIT_EXPR', err);
     }
-    throw err;
+    throw thrown;
   }
   // JSONata returns "sequence" arrays with metadata; normalize to plain JSON.
   return v === undefined ? undefined : JSON.parse(JSON.stringify(v));
