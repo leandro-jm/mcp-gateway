@@ -288,6 +288,9 @@ export function createServices(
     debug,
     allowPrivateNetworks: config.NETWORK_ALLOW_PRIVATE,
     ...(router ? { router } : {}),
+    // single use across replicas (ADR-022): the nonce is claimed until the token expires
+    claimConfirmNonce: async (tenantId, nonce, expiresAt) =>
+      (await redis.set(`ui-confirm:${tenantId}:${nonce}`, '1', 'PX', Math.max(1, expiresAt - Date.now()), 'NX')) === 'OK',
   });
   return {
     config,

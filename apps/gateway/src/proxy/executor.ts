@@ -148,6 +148,8 @@ export interface ExecutorDeps {
   allowPrivateNetworks: boolean;
   /** Decision-model tool router (ADR-025): risk gate before the upstream; absent = no gate. */
   router?: Pick<ToolRouter, 'gateApplies' | 'gate'>;
+  /** Shared single-use store for confirmation nonces (ADR-022); absent = per-process memory. */
+  claimConfirmNonce?: (tenantId: string, nonce: string, expiresAt: number) => Promise<boolean>;
 }
 
 /** MCP protocol error (e.g. unknown tool); the transport returns it as a JSON-RPC error. */
@@ -255,7 +257,7 @@ export class ToolExecutor {
   private readonly confirmTokens: ConfirmTokens;
 
   constructor(private readonly deps: ExecutorDeps) {
-    this.confirmTokens = new ConfirmTokens((tenantId) => deps.pii.analyticsKey(tenantId));
+    this.confirmTokens = new ConfirmTokens((tenantId) => deps.pii.analyticsKey(tenantId), deps.claimConfirmNonce);
   }
 
   /** Visibility (list mode): args constraints are left for the call. */

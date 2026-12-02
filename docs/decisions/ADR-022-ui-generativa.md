@@ -57,7 +57,7 @@ Clientes sem UI e o Playground continuam recebendo exatamente o resultado de hoj
   - **Condição:** a tool tem `input.kind = plan` e o cliente é 2026-07-28 com UI.
   - **Primeira chamada, sem token:** o gateway **não executa**. Devolve a fase `input` com um `confirmToken`, que é HMAC da chave de analytics do tenant com separação de domínio e amarra tenant, sujeito, cliente, tool, argumentos e expiração de 10 minutos. Os argumentos entram como hash canônico, sem os `fields` do plano, que o humano preenche na confirmação (revisão de segurança 2026-12). Devolve também um texto ao modelo dizendo que a confirmação é do usuário.
   - **Envio do token:** só a view o envia, no `params._meta["io.github.leandro-jm.mcp-ui-kit/confirm"]`. O modelo nunca o vê.
-  - **Validade:** o token é de uso único (nonce em memória por réplica, com expiração curta).
+  - **Validade:** o token é de uso único em todas as réplicas: o nonce é reservado no Redis (`SET NX`) até a expiração (revisão de segurança 2026-12; antes ficava em memória por réplica).
   - **Limite:** o token passa pelo cliente, então um cliente pode reenviá-lo sem humano. Ele prova só que a chamada é a mesma que a view mostrou, não que houve clique. Por isso a confirmação nunca anula um `deny` do gate de risco (ADR-025).
   - **Clientes 2025:** não passam por essa porta, porque o gateway não sabe se renderizam UI. Para eles, vale a policy de sempre.
 - **Origem da chamada:** a view envia `_meta[".../origin"] = "app"`, que é informativo. O `CallEvent` registra `meta.ui = { origin, phase }`, sem payload, e nunca usa isso para autorização.

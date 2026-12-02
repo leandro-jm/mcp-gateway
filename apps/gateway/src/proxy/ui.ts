@@ -101,13 +101,18 @@ export function confirmBinding(views: ToolViews, args: unknown): string {
 /**
  * One-time confirmation tokens for destructive calls (ADR-022). The token is an HMAC (tenant key,
  * domain-separated) over tenant, subject, client, tool, arguments (`confirmBinding`) and expiry;
- * it only travels in result/request `_meta`, so the model never sees it. Used nonces are kept in
- * memory until they expire.
+ * it only travels in result/request `_meta`, so the model never sees it. Used nonces are claimed
+ * in a store shared by every replica (`claimNonce`, Redis `SET NX` in production); without one
+ * they are kept in this process's memory until they expire.
  */
 export class ConfirmTokens {
   private readonly used = new Map<string, number>();
 
-  constructor(private readonly keyOf: (tenantId: string) => Promise<Buffer>) {}
+  constructor(
+    private readonly keyOf: (tenantId: string) => Promise<Buffer>,
+    /** Claims a nonce once until `expiresAt` (epoch ms); false if it was already claimed. */
+    private readonly claimNonce?: (tenantId: string, nonce: string, expiresAt: number) => Promise<boolean>,
+  ) {}
 
   private async sign(tenantId: string, body: string): Promise<string> {
     const key = await this.keyOf(tenantId);
@@ -136,8 +141,10 @@ export class ConfirmTokens {
     const now = Date.now();
     const sameCaller = claims.t === ctx.tenantId && claims.s === ctx.principal.sub && claims.c === (ctx.principal.clientId ?? null);
     if (!sameCaller || claims.n !== tool || claims.a !== binding || typeof claims.e !== 'number' || claims.e < now) return false;
+    if (!claims.r) return false;
+    if (this.claimNonce) return this.claimNonce(ctx.tenantId, claims.r, claims.e);
     this.sweep(now);
-    if (!claims.r || this.used.has(claims.r)) return false;
+    if (this.used.has(claims.r)) return false;
     this.used.set(claims.r, claims.e);
     return true;
   }
