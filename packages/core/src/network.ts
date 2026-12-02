@@ -131,6 +131,8 @@ export function isPrivateAddress(ip: string): boolean {
   return false;
 }
 
+const stripRootDot = (host: string): string => (host.endsWith('.') ? host.slice(0, -1) : host);
+
 /**
  * Validates an outbound URL without resolving DNS (the resolved IPs are checked on
  * connect, to prevent DNS rebinding).
@@ -144,8 +146,9 @@ export function assertOutboundUrl(raw: string, policy: NetworkPolicy): URL {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new OutboundBlocked(msg('config.outboundProtocol', { protocol: url.protocol }));
   if (url.username || url.password) throw new OutboundBlocked(msg('config.outboundCredentials'));
-  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  if (policy.allowedHosts.length && !policy.allowedHosts.some((p) => globMatch(p.toLowerCase(), host))) {
+  // A fully qualified name (`localhost.`) is the same host as the bare one: drop one trailing dot
+  const host = stripRootDot(url.hostname.replace(/^\[|\]$/g, '').toLowerCase());
+  if (policy.allowedHosts.length && !policy.allowedHosts.some((p) => globMatch(stripRootDot(p.toLowerCase()), host))) {
     throw new OutboundBlocked(msg('config.outboundNotAllowlisted', { host }));
   }
   if (!policy.allowPrivate) {
