@@ -46,6 +46,11 @@ describe('redaction with the default policy', () => {
     expect(r.value).toEqual({ id: 1, CPFTitular: '***.982.247-**', email1: 'n***@***', passaporte: '***' });
   });
 
+  it('a card number stored as a JSON number is detected; timestamps and plain ids are not', () => {
+    const r = redact({ card: 4111111111111111, amex: 378282246310005, ts: 1733097600000, tsMicro: 1733097600000000, pedido: 4111111111111112 }, { direction: 'response', rules: [], key });
+    expect(r.value).toEqual({ card: '**** **** **** 1111', amex: '**** **** **** 0005', ts: 1733097600000, tsMicro: 1733097600000000, pedido: 4111111111111112 });
+  });
+
   it('a CPF stored as a number is also detected', () => {
     const r = redact({ documento: 52998224725, outro: 12345678901 }, { direction: 'response', rules: [], key });
     expect(r.value).toEqual({ documento: '***.982.247-**', outro: 12345678901 });

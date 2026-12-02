@@ -93,6 +93,12 @@ export function isValidPhoneBr(input: string): boolean {
   return d.length === 11 ? d[2] === '9' : /[2-5]/.test(d[2]!);
 }
 
+/** `192.168.100.41` has the 3.3.3.2 shape of a dotted CPF; an IPv4 address is not one. */
+function looksLikeIpv4(s: string): boolean {
+  const parts = s.split('.');
+  return parts.length === 4 && parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255);
+}
+
 /**
  * Value detectors. Order matters: CPF before PIS (both have 11 digits).
  * Unformatted numbers are only accepted with check-digit validation.
@@ -102,14 +108,23 @@ export const VALUE_DETECTORS: ValueDetector[] = [
   // bounded (RFC 1035): without both, a long run of letters costs quadratic time.
   { id: 'email', category: 'contato', pattern: /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}(?![A-Za-z])/g },
   { id: 'cnpj', category: 'documento', pattern: /(?<![\dA-Za-z])(?:\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{14})(?![\dA-Za-z])/g, validate: isValidCnpj },
-  { id: 'cpf', category: 'documento', pattern: /(?<![\dA-Za-z])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11})(?![\dA-Za-z])/g, validate: isValidCpf },
+  // Also `529 982 247 25`, `529-982-247-25`, `529.982.247.25`: one separator between the first
+  // groups, and not part of a longer run of separated digits.
+  {
+    id: 'cpf',
+    category: 'documento',
+    pattern:
+      /(?<![\dA-Za-z])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11})(?![\dA-Za-z])|(?<![\dA-Za-z]|\d[. -])\d{3}([. -])\d{3}\1\d{3}[. -]\d{2}(?![\dA-Za-z]|[. -]\d)/g,
+    validate: (m) => !looksLikeIpv4(m) && isValidCpf(m),
+  },
   { id: 'pis', category: 'documento', pattern: /(?<![\dA-Za-z])(?:\d{3}\.\d{5}\.\d{2}-\d|\d{11})(?![\dA-Za-z])/g, validate: isValidPis },
   { id: 'cartao', category: 'financeiro', pattern: /(?<![\dA-Za-z])(?:\d{4}[ -]?){3}\d{1,7}(?![\dA-Za-z])/g, validate: luhn },
   { id: 'iban', category: 'financeiro', pattern: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/g, validate: isValidIban },
   {
     id: 'telefone',
     category: 'contato',
-    pattern: /(?<![\dA-Za-z])(?:\+?55[ -]?)?\(?\d{2}\)?[ -]?9?\d{4}[ -]?\d{4}(?![\dA-Za-z])/g,
+    // the mobile 9 may be written apart: `(11) 9 8765-4321`
+    pattern: /(?<![\dA-Za-z])(?:\+?55[ -]?)?\(?\d{2}\)?[ -]?(?:9[ -]?)?\d{4}[ -]?\d{4}(?![\dA-Za-z])/g,
     validate: isValidPhoneBr,
   },
   { id: 'cep', category: 'pessoal', pattern: /(?<![\dA-Za-z-])\d{5}-\d{3}(?![\dA-Za-z-])/g },

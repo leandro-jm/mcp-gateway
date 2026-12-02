@@ -5,6 +5,7 @@ import {
   isValidCnpj,
   isValidCpf,
   isValidPis,
+  luhn,
   VALUE_DETECTORS,
   type DetectorCategory,
   type FieldDetector,
@@ -163,7 +164,11 @@ class Redactor {
     return out + s.slice(last);
   }
 
-  /** Plain numbers with 11/14 valid digits (CPF/CNPJ/PIS stored as numbers, leading zeros lost). */
+  /**
+   * Plain numbers with 11/14 valid digits (CPF/CNPJ/PIS stored as numbers, leading zeros lost) and
+   * card numbers (15–19 digits, Luhn). Cards must start with a network digit (2–6), which leaves out
+   * epoch timestamps in ms/µs/ns (they start with 1 and pass Luhn one time in ten).
+   */
   private scanNumber(n: number, path: PathSeg[]): unknown | typeof DROP {
     if (!Number.isInteger(n)) return n;
     const s = String(n);
@@ -175,9 +180,11 @@ class Redactor {
           ? 'cpf'
           : s.length >= 9 && s.length <= 11 && isValidPis(padded11)
             ? 'pis'
-            : undefined;
+            : Number.isSafeInteger(n) && s.length >= 15 && /^[2-6]/.test(s) && luhn(s)
+              ? 'cartao'
+              : undefined;
     if (!detector) return n;
-    return this.transform(detector, this.strategyFor(detector, path), detector === 'cnpj' ? s : padded11);
+    return this.transform(detector, this.strategyFor(detector, path), detector === 'cnpj' || detector === 'cartao' ? s : padded11);
   }
 
   walk(value: unknown, path: PathSeg[]): unknown | typeof DROP {
