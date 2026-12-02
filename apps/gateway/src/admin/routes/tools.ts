@@ -5,7 +5,7 @@ import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Principal } from '../../auth/tokens';
-import type { RegistrySnapshot } from '../../registry/snapshot';
+import type { RegistrySnapshot, SnapshotTool } from '../../registry/snapshot';
 import { requestLocale } from '../../i18n';
 import type { Services } from '../../services';
 import { isAdmin, requirePrincipal, resolveTenantId, ROLE } from '../auth';
@@ -31,6 +31,15 @@ export function assertOwnerRunsOwnSteps(p: Principal, snapshot: RegistrySnapshot
       throw new Forbidden(msg('admin.compositeStepOtherTeam', { step: step.id, tool: step.tool, team: st.ownerTeam ?? msg('admin.noTeam') }));
     }
   }
+}
+
+/**
+ * Whether a composite writes, judged by its step tools as they are now: the composite's own
+ * annotations are computed when it is saved and a step tool may have changed since.
+ */
+export function compositeWrites(compTool: Pick<SnapshotTool, 'annotations'>, snapshot: RegistrySnapshot, steps: ReadonlyArray<{ tool: string }>): boolean {
+  if (compTool.annotations.readOnlyHint !== true) return true;
+  return steps.some((step) => snapshot.tools.find((t) => t.name === step.tool)?.annotations.readOnlyHint !== true);
 }
 
 export const toolRoutes: FastifyPluginAsyncZod<{ services: Services }> = async (app, { services }) => {

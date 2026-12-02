@@ -24,7 +24,7 @@ import { compositeChecker } from '../composite-check';
 import { createComposite, parseCompositeSource } from '../composite-create';
 import { renderIssues } from '../dto';
 import { compositeSchema, compositeValidationSchema, compositeWriteSchema, dryRunSchema, errorResponses, uuidParam } from '../schemas';
-import { assertOwnerRunsOwnSteps, canManageTool } from './tools';
+import { assertOwnerRunsOwnSteps, canManageTool, compositeWrites } from './tools';
 
 
 /** Step error of a dry-run in `locale` (`msg` when present; `message` is the English fallback). */
@@ -204,6 +204,7 @@ export const compositeRoutes: FastifyPluginAsyncZod<{ services: Services }> = as
       // Steps reach the upstreams for real: owners only dry-run their own composites, never as
       // gateway-admin nor with writes, and the audit keeps their identity.
       const admin = isAdmin(caller);
+      const writes = compositeWrites(compTool, snapshot, def.steps);
       if (!admin) {
         if (!canManageTool(caller, compTool)) throw new Forbidden(msg('admin.compositeNoPermission'));
         assertOwnerRunsOwnSteps(caller, snapshot, def.steps);
@@ -221,7 +222,7 @@ export const compositeRoutes: FastifyPluginAsyncZod<{ services: Services }> = as
             locale: caller.locale,
           }
         : caller;
-      if (compTool.annotations.readOnlyHint !== true && !req.body.allowWrites) {
+      if (writes && !req.body.allowWrites) {
         throw new ValidationError(msg('admin.dryRunRequiresAllowWrites'));
       }
       const byName = new Map(snapshot.tools.map((t) => [t.name, t]));

@@ -155,6 +155,25 @@ describe('security: privilege escalation', () => {
       expect(toDelete.statusCode).toBe(200);
       expect(toDelete.json()).toMatchObject({ name: 'fin_contas_get', state: 'disabled', annotations: { destructiveHint: true } });
     });
+
+    it('an owner dry-run judges the step tools as they are now, not as when the composite was saved (security review 2026-12)', async () => {
+      const finWithCredential = await h.services.repos.sources.create(seeded.tenantId, { name: 'fin2', openapiUrl: `${up.url}/openapi.json`, baseUrl: up.url, ownerTeam: 'team-fin', credentialId: seeded.credentialId });
+      const body = manual({ name: 'rh_marcacao_consulta', sourceId: finWithCredential.id, method: 'GET', path: '/marcacoes/{id}' });
+      const base = (await call(owner, 'POST', '/tools/manual', body)).json();
+      await call(owner, 'POST', `/tools/${base.id}/enable`);
+      const source = 'name: fin_wrap\ndescription: x\nsteps:\n  - id: s\n    tool: rh_marcacao_consulta\n    args: { id: "$input.id" }\n';
+      const comp = (await call(owner, 'POST', '/composites', { source })).json();
+      expect((await h.services.repos.tools.get(seeded.tenantId, comp.toolId)).annotations).toMatchObject({ readOnlyHint: true });
+
+      // the base tool now deletes; the owner turns it back on
+      expect((await call(owner, 'PUT', `/tools/${base.id}/manual`, { ...body, method: 'DELETE' })).statusCode).toBe(200);
+      await call(owner, 'POST', `/tools/${base.id}/enable`);
+      const deletes = () => up.requests.filter((r) => r.method === 'DELETE').length;
+      const before = deletes();
+      const dry = await call(owner, 'POST', `/composites/${comp.id}/dry-run`, { input: { id: up.data.marcacoes[0]!.id }, subject: { roles: ['agent'] } });
+      expect(dry.statusCode).toBeGreaterThanOrEqual(400);
+      expect(deletes()).toBe(before);
+    });
   });
 
   it('virtual servers without a team belong to the admins', async () => {
