@@ -10,6 +10,7 @@ export const ui = defineMessages('ui', {
     'ui.invalidViews': 'invalid view spec: {issues}',
     'ui.invalidTheme': 'invalid theme: {issues}',
     'ui.invalidTileUrl': 'tile_url must be an https tile template with z, x and y placeholders',
+    'ui.invalidTileAttribution': 'tile_attribution must be plain text: <, > and & are not allowed',
     'ui.noSuggestion': 'no view could be inferred from this tool contract',
   },
   'pt-BR': {
@@ -20,6 +21,7 @@ export const ui = defineMessages('ui', {
     'ui.invalidViews': 'especificação de view inválida: {issues}',
     'ui.invalidTheme': 'tema inválido: {issues}',
     'ui.invalidTileUrl': 'tile_url deve ser um template https de tiles com os marcadores z, x e y',
+    'ui.invalidTileAttribution': 'tile_attribution deve ser texto puro: <, > e & não são permitidos',
     'ui.noSuggestion': 'não foi possível inferir uma view a partir do contrato desta tool',
   },
   es: {
@@ -30,6 +32,7 @@ export const ui = defineMessages('ui', {
     'ui.invalidViews': 'especificación de vista inválida: {issues}',
     'ui.invalidTheme': 'tema inválido: {issues}',
     'ui.invalidTileUrl': 'tile_url debe ser una plantilla https de teselas con los marcadores z, x e y',
+    'ui.invalidTileAttribution': 'tile_attribution debe ser texto plano: no se permiten <, > ni &',
     'ui.noSuggestion': 'no se pudo inferir una vista a partir del contrato de esta herramienta',
   },
 });

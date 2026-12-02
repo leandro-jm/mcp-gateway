@@ -221,6 +221,12 @@ describe('generative UI on tool results (F18, ADR-022)', () => {
     expect(theme.json().details.issues).toEqual([{ code: 'low_contrast', path: '$.accent.light' }]);
     const tiles = await h.app.inject({ method: 'PUT', url: '/admin/v1/settings/theme', headers: auth, payload: { tokens: {}, tileUrl: 'javascript:alert(1)//{z}{x}{y}' } });
     expect(tiles.statusCode).toBe(400);
+    // the map view renders the attribution as HTML (Leaflet): only plain text is accepted
+    for (const tileAttribution of ['<img src=x onerror=alert(1)>', '&lt;script&gt;', '© OSM <a href="https://evil.example">x</a>']) {
+      const attr = await h.app.inject({ method: 'PUT', url: '/admin/v1/settings/theme', headers: auth, payload: { tokens: {}, tileAttribution } });
+      expect(attr.statusCode).toBe(400);
+      expect(attr.json().message).toBe('tile_attribution must be plain text: <, > and & are not allowed');
+    }
   });
 
   it('views are tenant-scoped', async () => {
