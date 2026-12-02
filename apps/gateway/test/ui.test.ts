@@ -1,4 +1,5 @@
 import { META_KEYS, type ToolViews } from '@mcp-ui-kit/view-spec';
+import { viewHtml } from '@mcp-ui-kit/views';
 import { describe, expect, it } from 'vitest';
 import type { CallContext } from '../src/proxy/executor';
 import { clientHasUi, confirmBinding, ConfirmTokens, descriptorUiMeta, fieldErrors, resultUiMeta, tileHost, uiRequestOf } from '../src/proxy/ui';
@@ -64,5 +65,17 @@ describe('generative UI helpers (ADR-022)', () => {
     // the plan's own fields are filled in by the human on confirmation
     expect(await tokens.consume(ctx(), 'rh_delete', confirmBinding(plan, { id: 'a', motivo: 'duplicada' }), tok)).toBe(true);
     expect(await tokens.consume(ctx(), 'rh_delete', bound, tok)).toBe(false);
+  });
+
+  /**
+   * Security review 2026-12 (finding pending in @mcp-ui-kit): the map MCP App binds the marker
+   * tooltip to the label read from the tool result, as a string, and Leaflet writes string
+   * tooltips with `innerHTML`. A record whose label field holds `<img src=x onerror=…>` runs script
+   * in the view on hover. Remove `.fails` once the kit passes a text node (or escapes the label).
+   */
+  it.fails('the map view never renders data labels as HTML', () => {
+    const html = viewHtml('map');
+    expect(html).toMatch(/typeof t==`string`\)e\.innerHTML=t/); // Leaflet's string sink in the bundle
+    expect(html).not.toMatch(/bindTooltip\(\w+\.label\)/);
   });
 });
