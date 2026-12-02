@@ -68,9 +68,10 @@ const CATEGORY_DEFAULT: Record<DetectorCategory, Strategy> = {
   pessoal: 'mask',
   financeiro: 'mask',
   saude: 'drop',
+  sensivel: 'drop',
 };
 
-/** Tenant default policy (PLAN F5.3): mask for documents, drop for health and salary. */
+/** Tenant default policy (PLAN F5.3): mask for documents, drop for health, other LGPD sensitive data and salary. */
 export function defaultStrategy(detector: string, category: DetectorCategory | undefined): Strategy {
   if (detector === 'salario') return 'drop';
   return category ? CATEGORY_DEFAULT[category] : 'mask';
@@ -210,7 +211,7 @@ class Redactor {
     if (det) {
       const isContainer = typeof value === 'object';
       // An `email` field whose value does not look like an e-mail etc. is still handled by name.
-      if (!isContainer || det.category === 'saude' || det.id === 'endereco' || det.id === 'salario') {
+      if (!isContainer || det.category === 'saude' || det.category === 'sensivel' || det.id === 'endereco' || det.id === 'salario') {
         return this.transform(det.id, this.strategyFor(det.id, path), value);
       }
       // `{"rg": ["…"]}`, `{"cnh": {"numero": "…"}}`: the name covers everything inside it

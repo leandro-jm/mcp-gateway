@@ -96,8 +96,49 @@ describe('field-name detectors', () => {
     ['cpf_titular', 'cpf'],
   ])('%s → %s', (field, det) => expect(detectFieldName(field)?.id).toBe(det));
 
-  it.each(['contato', 'nome', 'cargo', 'matricula', 'escala_id', 'cidade', 'cidadania', 'decidir'])('%s is not PII by name', (f) =>
-    expect(detectFieldName(f)).toBeUndefined(),
+  it.each([
+    // acronym runs glued to a capitalized word
+    ['CPFNumber', 'cpf'],
+    ['CPFTitular', 'cpf'],
+    ['RGNumero', 'rg'],
+    // letter/digit boundaries
+    ['cpf1', 'cpf'],
+    ['email1', 'email'],
+    ['telefone2', 'telefone'],
+    ['salario13', 'salario'],
+    ['endereco2', 'endereco'],
+    ['cid10', 'cid'],
+    // all-caps words glued together: known long tokens as a prefix
+    ['SALARIOBASE', 'salario'],
+    ['ENDERECOCOMPLETO', 'endereco'],
+    ['telefonecelular', 'telefone'],
+    // birth date
+    ['dataNasc', 'data_nascimento'],
+    ['dateOfBirth', 'data_nascimento'],
+    ['birthday', 'data_nascimento'],
+    // LGPD sensitive personal data
+    ['raca', 'dado_sensivel'],
+    ['etnia', 'dado_sensivel'],
+    ['religiao', 'dado_sensivel'],
+    ['orientacaoSexual', 'dado_sensivel'],
+    ['deficiencia', 'condicao_saude'],
+    ['doenca', 'condicao_saude'],
+    ['medicalCondition', 'condicao_saude'],
+    ['diagnosis', 'cid'],
+    // documents
+    ['passport', 'passaporte'],
+    ['passaporte', 'passaporte'],
+    ['tituloEleitor', 'titulo_eleitor'],
+    ['ctps', 'ctps'],
+    ['ssn', 'ssn'],
+    // Pix
+    ['pix', 'pix'],
+    ['chavePix', 'pix'],
+  ])('%s → %s (normalization gaps and synonyms)', (field, det) => expect(detectFieldName(field)?.id).toBe(det));
+
+  it.each(['contato', 'nome', 'cargo', 'matricula', 'escala_id', 'cidade', 'cidadania', 'decidir', 'contagem', 'contabil', 'phonetic', 'mailing', 'pixel', 'racao', 'v2', 'id1'])(
+    '%s is not PII by name',
+    (f) => expect(detectFieldName(f)).toBeUndefined(),
   );
 
   it('configurable synonyms', () => {

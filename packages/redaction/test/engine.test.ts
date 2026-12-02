@@ -38,6 +38,14 @@ describe('redaction with the default policy', () => {
     expect(colab.cpf).toBe('529.982.247-25');
   });
 
+  it('LGPD sensitive data and health conditions are dropped; glued and numbered names are covered', () => {
+    const r = redact(
+      { id: 1, raca: 'parda', religiao: { nome: 'x' }, doenca: 'diabetes', SALARIOBASE: 15000, CPFTitular: '529.982.247-25', email1: 'nao-parece-email', passaporte: 'FX123456' },
+      { direction: 'response', rules: [], key },
+    );
+    expect(r.value).toEqual({ id: 1, CPFTitular: '***.982.247-**', email1: 'n***@***', passaporte: '***' });
+  });
+
   it('a CPF stored as a number is also detected', () => {
     const r = redact({ documento: 52998224725, outro: 12345678901 }, { direction: 'response', rules: [], key });
     expect(r.value).toEqual({ documento: '***.982.247-**', outro: 12345678901 });
