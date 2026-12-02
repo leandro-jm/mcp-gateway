@@ -211,6 +211,25 @@ steps:
     }
   });
 
+  it('a failing output expression never carries upstream values into logs or the result (security review 2026-12)', async () => {
+    const source = 'name: rh_nome_numero\ndescription: x\ninput: { type: object, properties: { id: { type: string } } }\nsteps:\n  - id: colab\n    tool: rh_colaborador_get\n    args: { id: "$input.id" }\noutput: "{ \\"n\\": $number($steps.colab.nome) }"\n';
+    const comp = (await call('POST', '/composites', { source })).json();
+    await call('POST', `/tools/${comp.toolId}/enable`, undefined, admin);
+    await h.services.registry.invalidate(seeded.tenantId);
+    const colab = up.data.colaboradores[3]!;
+    try {
+      const r = await agent.callTool({ name: 'rh_nome_numero', arguments: { id: colab.id } });
+      expect(r.isError).toBe(true);
+      expect(JSON.stringify(r)).not.toContain(colab.nome);
+      const dry = await call('POST', `/composites/${comp.id}/dry-run`, { input: { id: colab.id }, subject: { roles: ['agent'] } });
+      expect(dry.body).not.toContain(colab.nome);
+      expect(h.logs.join('')).not.toContain(colab.nome);
+    } finally {
+      await call('POST', `/tools/${comp.toolId}/disable`, undefined, admin);
+      await h.services.registry.invalidate(seeded.tenantId);
+    }
+  });
+
   it('dry-run: raw only for gateway-admin; writes require allowWrites', async () => {
     const colab = up.data.colaboradores[2]!;
     const agentSubject = { roles: ['agent'], sub: 'simulated' };

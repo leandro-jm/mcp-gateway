@@ -86,6 +86,11 @@ async function evalExpr(expr: string, bindings: Record<string, unknown>): Promis
     if (typeof e?.code === 'string' && EXPR_LIMIT_CODES.has(e.code)) {
       throw new CompositeError(msg('composition.exprLimit', { reason: String(e.message ?? e.code) }), undefined, 'LIMIT_EXPR', err);
     }
+    // JSONata errors quote the offending value (`Unable to cast value to a number: "…"`) and carry
+    // it in `value`/`token`: only the code goes on, never the error itself (it would reach logs).
+    if (typeof e?.code === 'string' && !(err instanceof Error)) {
+      throw new CompositeError(msg('composition.exprFailed', { code: e.code }), undefined, e.code);
+    }
     throw thrown;
   }
   // JSONata returns "sequence" arrays with metadata; normalize to plain JSON.

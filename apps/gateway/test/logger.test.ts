@@ -18,4 +18,16 @@ describe('logger', () => {
     for (const s of ['tok-123', 'key-456', 'sec-789', 'sec-000', '"pwd"']) expect(out).not.toContain(s);
     expect(out).toContain('[REDACTED]');
   });
+
+  it('logs only the type and code of non-Error throwables (JSONata errors carry the value)', () => {
+    const lines: string[] = [];
+    const log = createLogger('info', new Writable({ write: (c, _e, cb) => (lines.push(String(c)), cb()) }));
+    const jsonataError = { code: 'D3030', value: 'Gabriela Santos', token: 'number', message: 'Unable to cast value to a number: "Gabriela Santos"' };
+    log.error({ err: jsonataError }, 'unexpected failure');
+    log.error({ err: new Error('boom') }, 'real error');
+    const out = lines.join('');
+    expect(out).not.toContain('Gabriela Santos');
+    expect(out).toContain('"code":"D3030"');
+    expect(out).toContain('boom');
+  });
 });
