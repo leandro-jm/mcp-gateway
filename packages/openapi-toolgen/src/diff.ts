@@ -95,7 +95,8 @@ export function diffTools(prev: DiffableTool, next: DiffableTool): ToolDiff {
   } else if (!prev.outputSchema && next.outputSchema) {
     changes.push({ kind: 'field_added', path: 'output', breaking: false });
   }
-  if (prev.name !== next.name) changes.push({ kind: 'name_changed', path: 'name', breaking: false, from: prev.name, to: next.name });
+  // policies, virtual servers and composite steps match the name: a renamed tool is a new tool to review (T10)
+  if (prev.name !== next.name) changes.push({ kind: 'name_changed', path: 'name', breaking: true, from: prev.name, to: next.name });
   if (prev.description !== next.description) changes.push({ kind: 'description_changed', path: 'description', breaking: false });
   if (JSON.stringify(prev.annotations) !== JSON.stringify(next.annotations)) {
     changes.push({ kind: 'annotations_changed', path: 'annotations', breaking: false, from: prev.annotations, to: next.annotations });
