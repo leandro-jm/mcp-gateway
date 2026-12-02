@@ -112,10 +112,25 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
+const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>' };
+
+/**
+ * Decodes the common entities (repeatedly, so `&amp;lt;` is decoded too) and only then strips
+ * HTML tags: stripping first would let `&lt;IMPORTANT&gt;…` come back as a literal tag that
+ * agents read as an instruction.
+ */
+function stripTags(input: string): string {
+  let text = input;
+  for (let prev = ''; prev !== text; ) {
+    prev = text;
+    text = text.replace(/&(nbsp|amp|lt|gt);/g, (_, name: string) => ENTITIES[name]!);
+  }
+  return text.replace(/<[^>]+>/g, '');
+}
+
 /** Strips simple markdown/HTML and normalizes whitespace. */
 export function cleanText(input: string): string {
-  return input
-    .replace(/<[^>]+>/g, '')
+  return stripTags(input)
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/```[\s\S]*?```/g, ' ')
@@ -124,10 +139,6 @@ export function cleanText(input: string): string {
     .replace(/(\*|_)(\S(?:.*?\S)?)\1/g, '$2')
     .replace(/^\s{0,3}#{1,6}\s+/gm, '')
     .replace(/^\s*[-*+]\s+/gm, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -186,8 +197,19 @@ interface SchemaCtx {
 
 const isObj = (v: unknown): v is JsonSchema => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/**
+ * Schema texts reach agents as they are: tags (also encoded ones) are stripped like in tool
+ * descriptions. Markdown is kept, since its cleanup would mangle identifiers such as `a_b_c`.
+ */
+function withoutTags(s: JsonSchema): JsonSchema {
+  const out = { ...s };
+  if (typeof out.description === 'string') out.description = stripTags(out.description);
+  if (typeof out.title === 'string') out.title = stripTags(out.title);
+  return out;
+}
+
 function typeLabel(s: JsonSchema): string {
-  if (typeof s.title === 'string') return s.title;
+  if (typeof s.title === 'string') return stripTags(s.title);
   if (Array.isArray(s.enum)) return s.enum.map(String).join('/');
   if (typeof s.type === 'string') return s.type;
   if (Array.isArray(s.type)) return s.type.join('|');
@@ -232,7 +254,7 @@ function schemaDepth(s: JsonSchema, depth = 0): number {
  * they are persisted data read by LLMs.
  */
 export function simplifySchema(input: JsonSchema, ctx: SchemaCtx, depth = 1, dropReadOnly = false): JsonSchema {
-  let s = mergeAllOf(input);
+  let s = withoutTags(mergeAllOf(input));
   if (typeof s.$ref === 'string') {
     return { type: 'object', description: 'Recursive structure (details omitted)' };
   }
