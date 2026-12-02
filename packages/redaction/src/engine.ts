@@ -95,10 +95,49 @@ export function applicableRules(rules: PiiRule[], opts: Pick<RedactOptions, 'dir
 
 const DROP = Symbol('drop');
 
+/**
+ * JSON carried as a string (a body served as text/plain, a document in a string field) is parsed
+ * and redacted with the field-name rules too. Bounds: the string size (the tenant response limit
+ * tops out at 64 MiB), how many string-encoded levels are followed, and the structural nesting
+ * (checked before parsing, so the recursive walk cannot overflow the stack).
+ */
+const MAX_JSON_STRING_LENGTH = 64 * 1024 * 1024;
+const MAX_JSON_STRING_LEVELS = 4;
+const MAX_JSON_STRING_NESTING = 128;
+
+const isWs = (c: number) => c === 0x20 || c === 0x0a || c === 0x0d || c === 0x09;
+
+/** `{…}` or `[…]` (ignoring surrounding whitespace) nested at most `max` levels; linear scan. */
+function looksLikeJsonContainer(s: string, max: number): boolean {
+  let a = 0;
+  let b = s.length - 1;
+  while (a <= b && isWs(s.charCodeAt(a))) a += 1;
+  while (b >= a && isWs(s.charCodeAt(b))) b -= 1;
+  const first = s[a];
+  const last = s[b];
+  if (!((first === '{' && last === '}') || (first === '[' && last === ']'))) return false;
+  let depth = 0;
+  let inString = false;
+  for (let i = a; i <= b; i++) {
+    const c = s.charCodeAt(i);
+    if (inString) {
+      if (c === 0x5c) i += 1;
+      else if (c === 0x22) inString = false;
+    } else if (c === 0x22) inString = true;
+    else if (c === 0x7b || c === 0x5b) {
+      depth += 1;
+      if (depth > max) return false;
+    } else if (c === 0x7d || c === 0x5d) depth -= 1;
+  }
+  return true;
+}
+
 const removedText = (locale?: Locale) => translate(msg('redaction.removed'), locale);
 
 class Redactor {
   count = 0;
+  /** How many string-encoded JSON levels the current walk is inside. */
+  private jsonLevels = 0;
   byDetector: Record<string, number> = {};
   tokens = new Map<string, TokenRecord>();
   readonly collector: FingerprintCollector | undefined;
@@ -187,8 +226,32 @@ class Redactor {
     return this.transform(detector, this.strategyFor(detector, path), detector === 'cnpj' || detector === 'cartao' ? s : padded11);
   }
 
+  /**
+   * A string holding a JSON object/array is redacted as structure and re-serialized. When nothing
+   * in the structure is PII the original text is value-scanned as before (keeps its formatting
+   * and catches what parsing loses, e.g. card numbers beyond 2^53).
+   */
+  private scanJsonString(s: string, path: PathSeg[]): string | typeof DROP | undefined {
+    if (this.jsonLevels >= MAX_JSON_STRING_LEVELS || s.length > MAX_JSON_STRING_LENGTH) return undefined;
+    if (!looksLikeJsonContainer(s, MAX_JSON_STRING_NESTING)) return undefined;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(s);
+    } catch {
+      return undefined;
+    }
+    const before = this.count;
+    this.jsonLevels += 1;
+    try {
+      const out = this.walk(parsed, path);
+      return this.count === before ? this.scanString(s, path) : JSON.stringify(out === DROP ? null : out);
+    } finally {
+      this.jsonLevels -= 1;
+    }
+  }
+
   walk(value: unknown, path: PathSeg[]): unknown | typeof DROP {
-    if (typeof value === 'string') return this.scanString(value, path);
+    if (typeof value === 'string') return this.scanJsonString(value, path) ?? this.scanString(value, path);
     if (typeof value === 'number') return this.scanNumber(value, path);
     if (Array.isArray(value)) {
       const out: unknown[] = [];

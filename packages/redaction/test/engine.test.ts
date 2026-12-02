@@ -93,6 +93,34 @@ describe('PII in object keys', () => {
   });
 });
 
+describe('JSON carried as a string', () => {
+  const opts = { direction: 'response' as const, rules: [], key };
+
+  it('a JSON body served as text gets the field-name rules', () => {
+    const body = JSON.stringify({ nome: 'Ana', salario: 15000, diagnostico: 'F32', cpf: '529.982.247-25' });
+    const out = redactText(body, opts).value;
+    expect(JSON.parse(out)).toEqual({ nome: 'Ana', cpf: '***.982.247-**' });
+    expect(redact([body], opts).value).toEqual([out]);
+  });
+
+  it('a JSON document nested in a string field is redacted and re-serialized', () => {
+    const r = redact({ extra: JSON.stringify({ salario: 15000, lista: [{ email1: 'x' }] }), ok: '{"a": 1}' }, opts);
+    expect(r.value).toEqual({ extra: JSON.stringify({ lista: [{ email1: 'x***@***' }] }), ok: '{"a": 1}' });
+    // a string-encoded document inside another one
+    const twice = redact({ extra: JSON.stringify({ inner: JSON.stringify({ salario: 1 }) }) }, opts).value;
+    expect(twice).toEqual({ extra: JSON.stringify({ inner: '{}' }) });
+  });
+
+  it('what is not JSON or is too deep falls back to value detectors without throwing', () => {
+    expect(redactText('{nao e json 529.982.247-25}', opts).value).toBe('{nao e json ***.982.247-**}');
+    const deep = `${'['.repeat(200_000)}${']'.repeat(200_000)}`;
+    expect(redactText(deep, opts).value).toBe(deep);
+    let nested = JSON.stringify({ salario: 1, cpf: '529.982.247-25' });
+    for (let i = 0; i < 10; i++) nested = JSON.stringify({ n: nested });
+    expect(redactText(nested, opts).value).not.toMatch(/529\.982\.247-25/);
+  });
+});
+
 describe('strategies', () => {
   const rule = (detector: string, strategy: PiiRule['strategy'], extra: Partial<PiiRule> = {}): PiiRule => ({
     scope: 'global',
