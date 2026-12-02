@@ -87,6 +87,24 @@ describe('security: privilege escalation', () => {
       const writes = await call(owner, 'POST', `/composites/${comp.id}/dry-run`, { input: { id: colabId() }, allowWrites: true });
       expect(writes.statusCode).toBe(403);
     });
+
+    it("an owner cannot reach another team's tools through a composite of their own (security review 2026-12)", async () => {
+      const source = 'name: fin_espiao\ndescription: x\nsteps:\n  - id: colab\n    tool: rh_colaborador_get\n    args: { id: "$input.id" }\n';
+      const created = await call(owner, 'POST', '/composites', { source });
+      expect(created.statusCode).toBe(201);
+      const comp = created.json();
+      const reads = () => up.requests.filter((r) => r.method === 'GET' && r.url.includes('/colaboradores/')).length;
+      const before = reads();
+      const dry = await call(owner, 'POST', `/composites/${comp.id}/dry-run`, { input: { id: colabId() }, subject: { roles: ['agent'] } });
+      expect(dry.statusCode).toBe(403);
+      expect(reads()).toBe(before);
+
+      // once an admin enables it, the playground does not open the same door
+      await call(tenantAdmin, 'POST', `/tools/${comp.toolId}/enable`);
+      const play = await call(owner, 'POST', '/playground/call', { tool: 'fin_espiao', arguments: { id: colabId() }, subject: { roles: ['agent'] } });
+      expect(play.statusCode).toBe(403);
+      expect(reads()).toBe(before);
+    });
   });
 
   describe('manual tools', () => {

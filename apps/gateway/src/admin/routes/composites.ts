@@ -24,7 +24,7 @@ import { compositeChecker } from '../composite-check';
 import { createComposite, parseCompositeSource } from '../composite-create';
 import { renderIssues } from '../dto';
 import { compositeSchema, compositeValidationSchema, compositeWriteSchema, dryRunSchema, errorResponses, uuidParam } from '../schemas';
-import { canManageTool } from './tools';
+import { assertOwnerRunsOwnSteps, canManageTool } from './tools';
 
 
 /** Step error of a dry-run in `locale` (`msg` when present; `message` is the English fallback). */
@@ -206,6 +206,7 @@ export const compositeRoutes: FastifyPluginAsyncZod<{ services: Services }> = as
       const admin = isAdmin(caller);
       if (!admin) {
         if (!canManageTool(caller, compTool)) throw new Forbidden(msg('admin.compositeNoPermission'));
+        assertOwnerRunsOwnSteps(caller, snapshot, def.steps);
         if (req.body.subject?.roles.includes(ROLE.admin)) throw new Forbidden(msg('admin.playgroundAdminSubject'));
         if (req.body.allowWrites) throw new Forbidden(msg('admin.dryRunWritesAdminOnly'));
       }

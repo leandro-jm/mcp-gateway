@@ -11,7 +11,7 @@ import { requestLocale } from '../../i18n';
 import type { Services } from '../../services';
 import { isAdmin, requirePrincipal, resolveTenantId, ROLE } from '../auth';
 import { driftEventSchema, driftQuery, errorResponses, mePatchSchema, meSchema, page, playgroundResultSchema, playgroundSchema, uuidParam } from '../schemas';
-import { canManageTool } from './tools';
+import { assertOwnerRunsOwnSteps, canManageTool } from './tools';
 
 function parseResult(result: { content?: Array<{ type: string; text?: string }>; structuredContent?: unknown }): unknown {
   if (result.structuredContent !== undefined) return result.structuredContent;
@@ -122,6 +122,8 @@ export const uiRoutes: FastifyPluginAsyncZod<{ services: Services }> = async (ap
         if (!canManageTool(caller, tool)) throw new Forbidden(msg('admin.toolManageForbidden', { team: tool.ownerTeam ?? msg('admin.noTeam') }));
         if (tool.annotations?.readOnlyHint !== true) throw new Forbidden(msg('admin.playgroundReadOnly'));
         if (req.body.subject?.roles.includes(ROLE.admin)) throw new Forbidden(msg('admin.playgroundAdminSubject'));
+        const comp = tool.kind === 'composite' ? snapshot.composites.find((c) => c.toolId === tool.id) : undefined;
+        if (comp) assertOwnerRunsOwnSteps(caller, snapshot, comp.definition.steps as Array<{ id: string; tool: string }>);
       }
       const subject: Principal = req.body.subject
         ? {

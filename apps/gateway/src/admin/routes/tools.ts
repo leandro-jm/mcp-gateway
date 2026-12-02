@@ -5,6 +5,7 @@ import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Principal } from '../../auth/tokens';
+import type { RegistrySnapshot } from '../../registry/snapshot';
 import { requestLocale } from '../../i18n';
 import type { Services } from '../../services';
 import { isAdmin, requirePrincipal, resolveTenantId, ROLE } from '../auth';
@@ -15,6 +16,21 @@ import { errorResponses, page, toolPatchSchema, toolQuery, toolSchema, toolVersi
 export function canManageTool(p: Principal, tool: Pick<Tool, 'ownerTeam'>): boolean {
   if (isAdmin(p)) return true;
   return p.roles.includes(ROLE.owner) && tool.ownerTeam !== null && p.groups.includes(tool.ownerTeam);
+}
+
+/**
+ * Owners run a composite (dry-run, playground) only over their own tools: the steps reach the
+ * upstreams with each source's credential as a subject the owner simulates, so a composite over
+ * another team's tool would read that team's data.
+ */
+export function assertOwnerRunsOwnSteps(p: Principal, snapshot: RegistrySnapshot, steps: ReadonlyArray<{ id: string; tool: string }>): void {
+  if (isAdmin(p)) return;
+  for (const step of steps) {
+    const st = snapshot.tools.find((t) => t.name === step.tool);
+    if (st && !canManageTool(p, st)) {
+      throw new Forbidden(msg('admin.compositeStepOtherTeam', { step: step.id, tool: step.tool, team: st.ownerTeam ?? msg('admin.noTeam') }));
+    }
+  }
 }
 
 export const toolRoutes: FastifyPluginAsyncZod<{ services: Services }> = async (app, { services }) => {
