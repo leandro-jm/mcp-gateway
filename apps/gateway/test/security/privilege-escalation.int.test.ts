@@ -141,6 +141,20 @@ describe('security: privilege escalation', () => {
       expect((await call(rhOwner, 'PATCH', `/tools/${id}`, { description: 'Removes a punch' })).statusCode).toBe(200);
       expect((await call(tenantAdmin, 'PATCH', `/tools/${id}`, { name: 'rh_marcacao_remover' })).statusCode).toBe(200);
     });
+
+    it('the manual definition endpoint follows the same rules: no owner rename, a new call goes back to review (security review 2026-12)', async () => {
+      const body = manual({ name: 'fin_contas_get', sourceId: otherSourceId, method: 'GET', path: '/colaboradores/{id}' });
+      const created = (await call(owner, 'POST', '/tools/manual', body)).json();
+      expect((await call(owner, 'POST', `/tools/${created.id}/enable`)).statusCode).toBe(200);
+
+      const renamed = await call(owner, 'PUT', `/tools/${created.id}/manual`, { ...body, name: 'rh_marcacao_purge' });
+      expect(renamed.statusCode).toBe(403);
+      expect(renamed.json().message).toBe('only gateway-admin can rename a tool (policies match the name)');
+
+      const toDelete = await call(owner, 'PUT', `/tools/${created.id}/manual`, { ...body, method: 'DELETE' });
+      expect(toDelete.statusCode).toBe(200);
+      expect(toDelete.json()).toMatchObject({ name: 'fin_contas_get', state: 'disabled', annotations: { destructiveHint: true } });
+    });
   });
 
   it('virtual servers without a team belong to the admins', async () => {
