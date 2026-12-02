@@ -92,6 +92,17 @@ await mcp.connect(
 
 const app = new Hono();
 
+// Every POST spends the gateway token: accept only JSON from this app's own page
+// (a cross-site form post cannot send application/json without a CORS preflight).
+const APP_ORIGIN = 'http://localhost:3000'; // where your chat page is served
+app.use('*', async (c, next) => {
+  if (c.req.method === 'GET') return next();
+  if (!c.req.header('content-type')?.startsWith('application/json')) return c.json({ error: 'expected application/json' }, 415);
+  const origin = c.req.header('origin');
+  if (origin && origin !== APP_ORIGIN) return c.json({ error: 'foreign origin' }, 403);
+  await next();
+});
+
 // Descriptors with _meta.ui: the host needs them to enforce view visibility.
 app.get('/api/tools', async (c) => c.json((await mcp.listTools()).tools));
 
@@ -104,19 +115,38 @@ app.post('/api/run', async (c) => {
   return c.json({ tool, args, result, tools });
 });
 
-// Relays for the view: form submits, actions and plan confirmations (_meta carries the confirm token).
+// Relays for the view: they only reach the tools a view may call (MCP Apps visibility:
+// "model"-only tools are not for views) and the ui:// views those tools announce.
+type UiMeta = { resourceUri?: string; visibility?: string[] };
+async function viewSurface() {
+  const tools = (await mcp.listTools()).tools;
+  const ui = (t: (typeof tools)[number]) => t._meta?.ui as UiMeta | undefined;
+  const uris = tools.map((t) => ui(t)?.resourceUri).filter((uri): uri is string => !!uri?.startsWith('ui://'));
+  return {
+    tools: new Set(tools.filter((t) => ui(t)?.visibility?.includes('app') ?? true).map((t) => t.name)),
+    resources: new Set(uris),
+  };
+}
+
+// Form submits, actions and plan confirmations (_meta carries the confirm token).
 app.post('/ui/call', async (c) => {
   const { name, arguments: args = {}, _meta } = await c.req.json();
+  if (!(await viewSurface()).tools.has(name)) return c.json({ error: 'tool not available to views' }, 403);
   return c.json(await mcp.callTool({ name, arguments: args, ...(_meta ? { _meta } : {}) }));
 });
-app.post('/ui/resource', async (c) => c.json(await mcp.readResource({ uri: (await c.req.json()).uri })));
+app.post('/ui/resource', async (c) => {
+  const { uri } = await c.req.json();
+  if (!(await viewSurface()).resources.has(uri)) return c.json({ error: 'not a view of these tools' }, 403);
+  return c.json(await mcp.readResource({ uri }));
+});
 
-serve({ fetch: app.fetch, port: 3000 });
+// Loopback only: put a real login in front of it before exposing it.
+serve({ fetch: app.fetch, port: 3000, hostname: '127.0.0.1' });
 
 // The sandbox proxy MUST live on another origin than the chat page.
 const sandboxHtml = readFileSync(createRequire(import.meta.url).resolve('@mcp-ui-kit/host/sandbox.html'), 'utf8');
 const sandbox = new Hono().get('/sandbox.html', (c) => c.html(sandboxHtml));
-serve({ fetch: sandbox.fetch, port: 3001 });
+serve({ fetch: sandbox.fetch, port: 3001, hostname: '127.0.0.1' });
 `;
 
   const hostSetup = `const post = (url, body) =>
