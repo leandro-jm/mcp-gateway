@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { FlaskConical } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
+import { useSession } from '../api/session';
 import type { Page, PlaygroundResult, Tool } from '../api/types';
 import { DiffView } from '../components/DiffView';
 import { Editor } from '../components/Editor';
@@ -10,11 +11,13 @@ import { Badge, ErrorBox, Field, fmtBytes, fmtNumber, JsonView, PageHeader, Tabs
 import { useT } from '../i18n';
 import { useTenantQuery } from '../lib/hooks';
 import { argsSkeleton, parseJson } from '../lib/schema';
+import { McpAppsSnippets } from '../components/McpAppsSnippets';
 import { ToolUiPreview } from '../components/ToolUiPreview';
 
 /** F10.2: calls a tool as a simulated subject and shows the final × raw response, with the differences highlighted. */
 export function PlaygroundPage() {
   const t = useT();
+  const { me } = useSession();
   const tools = useTenantQuery<Page<Tool>>(['tools', 'enabled'], '/tools?state=enabled&limit=500');
   const [toolName, setToolName] = useState('');
   const [args, setArgs] = useState('{}');
@@ -36,6 +39,9 @@ export function PlaygroundPage() {
     groups: groups.split(',').map((g) => g.trim()).filter(Boolean),
     claims: claimsValue,
   });
+
+  // F18.4: the same call as a real MCP Apps host would make it
+  const hostArgs = useMemo(() => parseJson<Record<string, unknown>>(args), [args]);
 
   const run = useMutation({
     mutationFn: () => {
@@ -106,6 +112,9 @@ export function PlaygroundPage() {
             </div>
           </div>
         </div>
+        {simulateUi && toolName && (
+          <McpAppsSnippets publicUrl={me.publicUrl} tool={toolName} args={hostArgs.value ?? {}} argsInvalid={Boolean(hostArgs.error)} />
+        )}
         <ErrorBox error={run.error} />
         {r && (
           <>
