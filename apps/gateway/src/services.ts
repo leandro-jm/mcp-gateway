@@ -257,7 +257,8 @@ export function createServices(
   const embeddings =
     overrides.embeddings ??
     (config.EMBEDDINGS_URL ? new HttpEmbeddingProvider(config.EMBEDDINGS_URL, config.EMBEDDINGS_MODEL, config.EMBEDDINGS_API_KEY) : undefined);
-  const search = new ToolSearch(repos.tools, logger, embeddings);
+  // the query goes to an external API: value detectors and the tenant's global/source rules first
+  const search = new ToolSearch(repos.tools, logger, embeddings, async (tenantId, text) => pii.redactText({ tenantId, snapshot: await registry.get(tenantId) }, text));
   const decisions = overrides.decisions ?? createDecisionProvider;
   const router = config.TOOL_ROUTER_ENABLED
     ? new ToolRouter({

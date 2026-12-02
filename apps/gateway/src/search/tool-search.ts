@@ -30,6 +30,11 @@ export class ToolSearch {
     private readonly tools: ToolsRepo,
     private readonly logger: Logger,
     private readonly embeddings?: EmbeddingProvider,
+    /**
+     * Redacts free text before it leaves the gateway (ADR-025): the embeddings provider is an
+     * external API. Without it nothing is embedded (search falls back to FTS).
+     */
+    private readonly redact?: (tenantId: string, text: string) => Promise<string>,
   ) {}
 
   get hybrid(): boolean {
@@ -49,9 +54,9 @@ export class ToolSearch {
       .map((h) => ({ ...h, rank: h.rank * (1 + intentPrior(byId.get(h.id)!, intent)) }))
       .sort((a, b) => b.rank - a.rank);
     let vector: Array<{ id: string; rank: number }> = [];
-    if (this.embeddings) {
+    if (this.embeddings && this.redact) {
       try {
-        const [qv] = await this.embeddings.embed([query]);
+        const [qv] = await this.embeddings.embed([await this.redact(tenantId, query)]);
         if (qv) vector = await this.tools.searchByVector(tenantId, qv, { ids, limit: depth });
       } catch (err) {
         this.logger.warn({ err: (err as Error).message }, 'vector search unavailable; using FTS only');

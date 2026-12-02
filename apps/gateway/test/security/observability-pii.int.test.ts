@@ -27,9 +27,12 @@ describe('security: observability stores no clear-text PII', () => {
   let h: Harness;
   let up: FakeUpstream;
   let decisions: FakeDecisionsServer;
+  /** Texts sent to the (external) embeddings provider. */
+  const embedded: string[] = [];
 
   beforeAll(async () => {
-    h = await startHarness({ env: { TOOL_ROUTER_ENABLED: 'true' } });
+    const embeddings = { name: 'capture', embed: async (texts: string[]) => (embedded.push(...texts), texts.map(() => [])) };
+    h = await startHarness({ env: { TOOL_ROUTER_ENABLED: 'true' }, embeddings });
     up = await startFakeUpstream();
     decisions = await startFakeDecisions();
     const { tenantId } = await seedRhTenant(h, up);
@@ -66,6 +69,15 @@ describe('security: observability stores no clear-text PII', () => {
     const sent = JSON.stringify(decisions.requests);
     const leaks = findValueMatches(sent).filter((m) => ['cpf', 'cnpj', 'pis', 'email', 'telefone', 'cartao'].includes(m.detector.id));
     expect(leaks.map((l) => `${l.detector.id}:${l.text}`)).toEqual([]);
+    for (const c of up.data.colaboradores.slice(0, 3)) {
+      expect(sent).not.toContain(c.cpf);
+      expect(sent).not.toContain(c.email);
+    }
+  });
+
+  it('the embeddings provider only receives redacted text (security review 2026-12)', () => {
+    expect(embedded.length).toBeGreaterThan(0);
+    const sent = JSON.stringify(embedded);
     for (const c of up.data.colaboradores.slice(0, 3)) {
       expect(sent).not.toContain(c.cpf);
       expect(sent).not.toContain(c.email);
