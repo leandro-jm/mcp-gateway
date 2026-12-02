@@ -266,6 +266,7 @@ Regra: pacotes em `packages/` com lógica pura não fazem I/O, o que facilita te
 
 **F4.2 Motor de políticas** (`packages/policy`)
 - Avaliação: default deny → regras `allow` por especificidade → `deny` explícito vence → condições (`conditions`: janelas de horário, constraints em args como `args.unidade_id in claims.unidades`).
+- Constraints falham fechado: o que não pode ser avaliado não satisfaz um `allow` e faz um `deny` valer. Isso inclui arg ou claim ausente em qualquer operador (dois ausentes não são iguais em `==`; um ausente não satisfaz `!=`), array vazio em `in`/`not_in` (um filtro vazio costuma significar "todos" no upstream) e comparação numérica com string que não é decimal simples (`"0x3E8"`, `"1e3"`). Só `exists`/`not_exists` testam presença; para um `deny` valer apenas quando o arg vier, combine com `args.x exists`.
 - `tool_pattern` aceita glob (`rh_colaboradores_*`) e seletor por annotation (`annotation:readOnlyHint`).
 - Regra de segurança: tools com `destructiveHint` exigem allow explícito por nome ou pattern (não são cobertas por allow genérico `*`).
 - CA: tabela de casos (≥ 30) cobrindo precedência, condições e regra destrutiva.
