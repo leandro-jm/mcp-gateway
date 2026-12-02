@@ -193,7 +193,8 @@ class Redactor {
     }
     if (value && typeof value === 'object') {
       const out: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(value)) {
+      for (const [rawKey, v] of Object.entries(value)) {
+        const k = this.redactKey(rawKey, path, out);
         const p = [...path, k];
         const r = this.field(k, v, p);
         if (r !== DROP) out[k] = r;
@@ -201,6 +202,21 @@ class Redactor {
       return out;
     }
     return value;
+  }
+
+  /**
+   * Object keys can carry PII too (`{"byCpf": {"52998224725": …}}`): they go through the value
+   * detectors and the strategy of the enclosing path. A key that is entirely dropped becomes the
+   * placeholder text, so the entry (and what it holds) survives. Redacted keys can collide
+   * (two CPFs with the same middle digits): later ones get `#2`, `#3`… in input order.
+   */
+  private redactKey(key: string, path: PathSeg[], out: Record<string, unknown>): string {
+    const scanned = this.scanString(key, path);
+    const k = scanned === DROP ? removedText(this.opts.locale) : scanned;
+    if (!Object.hasOwn(out, k)) return k;
+    let n = 2;
+    while (Object.hasOwn(out, `${k}#${n}`)) n += 1;
+    return `${k}#${n}`;
   }
 
   private field(key: string, value: unknown, path: PathSeg[]): unknown | typeof DROP {
@@ -230,7 +246,8 @@ class Redactor {
     }
     if (value && typeof value === 'object') {
       const out: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(value)) {
+      for (const [rawKey, v] of Object.entries(value)) {
+        const k = this.redactKey(rawKey, path, out);
         const p = [...path, k];
         const r = detectFieldName(k, this.fieldDetectors) ? this.field(k, v, p) : this.byName(detector, v, p);
         if (r !== DROP) out[k] = r;

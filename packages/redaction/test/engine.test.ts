@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applicableRules, matchesSelector, redact, redactText, relaxOutputSchema, TOKEN_RE, type PiiRule } from '../src';
+import { applicableRules, findValueMatches, matchesSelector, redact, redactText, relaxOutputSchema, TOKEN_RE, type PiiRule } from '../src';
 
 const key = Buffer.alloc(32, 9);
 const colab = {
@@ -49,6 +49,42 @@ describe('redaction with the default policy', () => {
   it('a CPF stored as a number is also detected', () => {
     const r = redact({ documento: 52998224725, outro: 12345678901 }, { direction: 'response', rules: [], key });
     expect(r.value).toEqual({ documento: '***.982.247-**', outro: 12345678901 });
+  });
+});
+
+describe('PII in object keys', () => {
+  const indexed = {
+    porDocumento: { '52998224725': { nome: 'Ana', salario: 5000 }, '111.444.777-35': { nome: 'Bia' } },
+    porContato: { 'ana.silva@empresa.com.br': 1, 'bia@empresa.com.br': 2, '(11) 98765-4321': 3 },
+    // a PII name covers the values inside it; the keys are redacted as well
+    byCpf: { '52998224725': 'x' },
+  };
+
+  it('keys that are PII values are redacted like values', () => {
+    const r = redact(indexed, { direction: 'response', rules: [], key });
+    expect(findValueMatches(JSON.stringify(r.value))).toEqual([]);
+    expect(JSON.stringify(r.value)).not.toMatch(/52998224725|111\.444\.777-35|ana\.silva|bia@|98765/);
+    expect(r.value.porDocumento).toEqual({ '***.982.247-**': { nome: 'Ana' }, '***.444.777-**': { nome: 'Bia' } });
+    expect(Object.keys(r.value.porContato)).toEqual(['a***@e***.br', 'b***@e***.br', '(**) *****-4321']);
+    expect(Object.keys(r.value.byCpf)).toEqual(['***.982.247-**']);
+    expect(r.byDetector).toMatchObject({ cpf: 4, email: 2, telefone: 1 });
+  });
+
+  it('masked keys that collide keep every entry, deterministically', () => {
+    const v = { '52998224725': 'a', '529.982.247-25': 'b' };
+    const a = redact(v, { direction: 'response', rules: [], key }).value as Record<string, string>;
+    expect(Object.values(a)).toEqual(['a', 'b']);
+    expect(Object.keys(a)).toEqual(['***.982.247-**', '***.982.247-**#2']);
+    expect(redact(v, { direction: 'response', rules: [], key }).value).toEqual(a);
+  });
+
+  it('a dropped key keeps its entry under a placeholder; tokenized keys go to the vault', () => {
+    const drop: PiiRule = { scope: 'global', detector: 'email', strategy: 'drop', direction: 'both' };
+    expect(redact({ 'a@b.com': 1, 'c@d.com': 2 }, { direction: 'response', rules: [drop], key }).value).toEqual({ '[removed]': 1, '[removed]#2': 2 });
+    const tok: PiiRule = { scope: 'global', detector: 'cpf', strategy: 'tokenize', direction: 'both' };
+    const r = redact({ indice: { '52998224725': 1 } }, { direction: 'response', rules: [tok], key });
+    expect(Object.keys(r.value.indice)[0]).toMatch(TOKEN_RE);
+    expect(r.tokens).toEqual([{ token: Object.keys(r.value.indice)[0], detector: 'cpf', value: '52998224725' }]);
   });
 });
 
