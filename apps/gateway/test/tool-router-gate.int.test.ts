@@ -121,24 +121,35 @@ describe('tool router: risk gate on tools/call (F19.8)', () => {
     expect(JSON.stringify(events)).not.toContain('marcacao-secreta-123');
   });
 
-  it('a human confirmation through the plan view (ADR-022) skips the provider', async () => {
+  it('a plan-view confirmation (ADR-022) answers a confirm outcome but never overrides a deny', async () => {
     const t = await h.services.repos.tools.get(seeded.tenantId, seeded.tools.rh_marcacao_delete!);
     const tool: ToolLike = { name: t.name, inputSchema: t.inputSchema, ...(t.outputSchema ? { outputSchema: t.outputSchema } : {}), annotations: t.annotations };
     await h.services.repos.toolViews.upsert(seeded.tenantId, t.id, infer(tool)! as unknown as JsonObject, 'active');
     await h.services.registry.invalidate(seeded.tenantId);
-    fake.forbid();
     const ui = await modernMcpClient(base, token, '/mcp', UI);
-    try {
-      const target = { id: up.data.marcacoes[1]!.id };
+    const confirmTwice = async (target: { id: string }) => {
       const first = await ui.callTool({ name: 'rh_marcacao_delete', arguments: target });
       const confirmToken = (first._meta?.[META_KEYS.views] as { confirmToken: string }).confirmToken;
-      const before = deletes();
-      const confirmed = await ui.callTool({ name: 'rh_marcacao_delete', arguments: target, _meta: { [META_KEYS.confirm]: confirmToken } });
+      // the token travels through the client: a client can always resend it without a human
+      return ui.callTool({ name: 'rh_marcacao_delete', arguments: target, _meta: { [META_KEYS.confirm]: confirmToken } });
+    };
+    try {
+      fake.answer(risk(0.6));
+      let before = deletes();
+      const confirmed = await confirmTwice({ id: up.data.marcacoes[1]!.id });
       expect(confirmed.isError).toBeFalsy();
       expect(deletes()).toBe(before + 1);
-      expect(fake.requests).toHaveLength(0);
       const [ev] = (await routerEvents(h, seeded.tenantId, 'tool')).slice(-1);
       expect(ev!.plugins![0]).toMatchObject({ point: 'gate', decision: 'allow', reason: 'human_confirmed' });
+
+      // security review 2026-12: a self-confirmed call skipped a high-risk deny
+      fake.reset();
+      fake.answer(risk(0.95));
+      before = deletes();
+      const denied = await confirmTwice({ id: up.data.marcacoes[2]!.id });
+      expect(errorPayload(denied as never)).toMatchObject({ error: 'FORBIDDEN' });
+      expect(deletes()).toBe(before);
+      expect(fake.requests.length).toBeGreaterThan(0);
     } finally {
       await ui.close();
       await h.services.repos.toolViews.upsert(seeded.tenantId, t.id, infer(tool)! as unknown as JsonObject, 'disabled');

@@ -148,6 +148,22 @@ describe('generative UI on tool results (F18, ADR-022)', () => {
     }
   });
 
+  it('a token confirms only the arguments it was issued for (security review 2026-12)', async () => {
+    const ui = await modernMcpClient(base, token, '/mcp', UI);
+    const [shown, other] = [up.data.marcacoes[2]!.id, up.data.marcacoes[3]!.id];
+    const deletes = () => up.requests.filter((r) => r.method === 'DELETE').length;
+    try {
+      const first = await ui.callTool({ name: 'rh_marcacao_delete', arguments: { id: shown } });
+      const tok = (first._meta?.[META_KEYS.views] as { confirmToken: string }).confirmToken;
+      const before = deletes();
+      const swapped = await ui.callTool({ name: 'rh_marcacao_delete', arguments: { id: other }, _meta: { [META_KEYS.confirm]: tok } });
+      expect((swapped._meta?.[META_KEYS.views] as { phase: string }).phase).toBe('input');
+      expect(deletes()).toBe(before);
+    } finally {
+      await ui.close();
+    }
+  });
+
   it('a token issued to one subject does not confirm for another', async () => {
     const ui = await modernMcpClient(base, token, '/mcp', UI);
     const other = await modernMcpClient(base, await h.token({ sub: 'user-2', tenant: 'acme' }), '/mcp', UI);

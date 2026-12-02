@@ -76,7 +76,7 @@ Desligar preserva a configuração. O toggle por tenant vale sem deploy, pela in
   - abaixo disso: allow;
   - recusa: confirm.
 - **Confirm:**
-  - se o token de confirmação do ADR-022 já foi consumido, o servidor marca `ctx.ui.confirmed` e o gate não consulta o provedor (`human_confirmed`). O campo nunca é lido do `_meta` do cliente;
+  - se o token de confirmação do ADR-022 já foi consumido, o servidor marca `ctx.ui.confirmed` e o resultado `confirm` vira allow (`human_confirmed`). O provedor continua sendo consultado e um `deny` continua valendo, porque o token passa pelo cliente (revisão de segurança 2026-12). O campo nunca é lido do `_meta` do cliente;
   - nos outros casos vale `onConfirmWithoutUi` (`deny` por padrão, com a mensagem `router.confirmationRequired`).
 - **Deny:** vira `Forbidden` com motivo `router_gate` na auditoria e `CallEvent.gate = {required, outcome, reason}`.
 - **Argumentos enviados:** com `argsMode: 'redacted'` (padrão), passam por `PiiService.redactForLog` e são compactados (200 caracteres por string, 4 KB no total). Com `argsMode: 'none'`, vão só os nomes e os tipos.

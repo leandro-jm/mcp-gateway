@@ -53,7 +53,7 @@ import type { ArgValidator } from './validation';
 import type { CircuitBreaker, RateLimiter } from './guards';
 import { NetworkError, UpstreamTimeout } from './rest-adapter';
 import { agentUpstreamMessage, errorResult, upstreamToToolResult, type ToolResult } from './result';
-import { activeViews, clientHasUi, ConfirmTokens, descriptorUiMeta, fieldErrors, resultUiMeta } from './ui';
+import { activeViews, clientHasUi, confirmBinding, ConfirmTokens, descriptorUiMeta, fieldErrors, resultUiMeta } from './ui';
 import type { ToolViews } from '@mcp-ui-kit/view-spec';
 import type { ToolRouter } from '../router';
 import type { UpstreamAdapter, UpstreamResult } from './types';
@@ -409,15 +409,17 @@ export class ToolExecutor {
 
     if (views.input?.kind === 'plan' && ctx.client?.era === 'modern') {
       const token = ctx.ui?.confirmToken;
-      if (!token || !(await this.confirmTokens.consume(ctx, tool.name, token))) {
+      const binding = confirmBinding(views, rawArgs);
+      if (!token || !(await this.confirmTokens.consume(ctx, tool.name, binding, token))) {
         rec.meta({ ui: { phase: 'input', view: 'plan', ...origin } });
         // no structuredContent: it would have to match the tool output schema
         return {
           content: [{ type: 'text', text: translate(msg('ui.confirmationRequired', { tool: tool.title ?? tool.name }), locale) }],
-          _meta: resultUiMeta(ctx.snapshot, { views, phase: 'input', confirmToken: await this.confirmTokens.issue(ctx, tool.name) }),
+          _meta: resultUiMeta(ctx.snapshot, { views, phase: 'input', confirmToken: await this.confirmTokens.issue(ctx, tool.name, binding) }),
         };
       }
-      // a human confirmed this call (server-side flag; never read from `_meta`): the router gate does not ask again
+      // a confirmation of these arguments (server-side flag; never read from `_meta`). The token
+      // travels through the client, so it satisfies a `confirm` gate outcome but never a deny.
       runCtx = { ...ctx, ui: { ...ctx.ui, confirmed: true } };
     }
 
