@@ -3,6 +3,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Services } from '../services';
 import { adminAuth } from './auth';
 import { analyticsRoutes } from './routes/analytics';
+import { approvalRoutes } from './routes/approvals';
 import { agentRoutes } from './routes/agents';
 import { auditRoutes } from './routes/audit';
 import { callRoutes } from './routes/calls';
@@ -47,6 +48,7 @@ export const adminApi: FastifyPluginAsync<{ services: Services }> = async (app, 
   await z.register(toolRoutes, { services });
   await z.register(virtualServerRoutes, { services });
   await z.register(policyRoutes, { services });
+  await z.register(approvalRoutes, { services });
   await z.register(piiRoutes, { services });
   await z.register(projectionRoutes, { services });
   await z.register(viewRoutes, { services });

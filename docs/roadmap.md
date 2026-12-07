@@ -894,7 +894,7 @@ Objetivo: o risco de uma tool passa a ser classificado pelo servidor (`read`, `w
 - CA: sem aprovação o upstream não é chamado; aprovação vale uma execução e só para os mesmos argumentos; principal `service` com aprovador `self` é negado; o evento não carrega argumentos.
 
 **F21.6 Tela de aprovações**
-- `GET /approvals`, `GET /approvals/:id`, `POST /approvals/:id/approve|reject` (só token `session`), `/settings/approvals`; página Aprovações e contador de pendentes na Admin UI.
+- `GET /approvals`, `GET /approvals/:id`, `POST /approvals/:id/approve|reject` (só token `session`); o teto de pendentes é a seção `approvals` das settings do tenant, validada no `PATCH /tenants/:id`; página Aprovações (`/approvals` e `/approvals/:id`, destino do link devolvido ao agente) e contador de pendentes na Admin UI.
 - CA: tokens `api` e `oauth` não decidem; aprovador `role` não decide o próprio pedido; isolamento de tenant.
 
 **F21.7 Testes e fechamento**

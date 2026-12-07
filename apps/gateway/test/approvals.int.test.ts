@@ -170,4 +170,45 @@ describe('human approval in the data plane (F21.5, ADR-031)', () => {
     const own = (await play(session, body)).json();
     expect(own).toMatchObject({ decision: 'allow', status: 204 });
   });
+
+  it('Admin API (F21.6): the requester lists, reads and decides its own request from a session', async () => {
+    const session = await h.token({ tenant: 'acme', sub: 'user-1', roles: ['agent'] }, { kind: 'session' });
+    const api = await h.token({ tenant: 'acme', sub: 'user-1', roles: ['agent'] });
+    const as = (token: string, method: string, url: string, body?: unknown) =>
+      h.app.inject({ method: method as 'GET', url: `/admin/v1${url}`, headers: { authorization: `Bearer ${token}`, 'x-tenant': 'acme' }, ...(body ? { payload: body as object } : {}) });
+
+    const held = details(await del(agent, marcacao(7)));
+    const list = (await as(session, 'GET', '/approvals?status=pending')).json();
+    expect(list.items.map((i: { id: string }) => i.id)).toContain(held.approvalId);
+    const one = (await as(session, 'GET', `/approvals/${held.approvalId}`)).json();
+    expect(one).toMatchObject({
+      status: 'pending',
+      canDecide: true,
+      approver: { kind: 'self', role: null },
+      tool: { name: 'rh_marcacao_delete', effect: 'destructive' },
+      args: { id: marcacao(7) },
+      url: held.url,
+    });
+
+    // the agent's own API token cannot approve (T20)
+    const self = await as(api, 'POST', `/approvals/${held.approvalId}/approve`, {});
+    expect(self.statusCode).toBe(403);
+    expect(self.json().message).toContain('session');
+    // someone else cannot even see it
+    const other = await h.token({ tenant: 'acme', sub: 'user-2', roles: ['agent'] }, { kind: 'session' });
+    expect((await as(other, 'GET', `/approvals/${held.approvalId}`)).statusCode).toBe(404);
+    expect((await as(other, 'POST', `/approvals/${held.approvalId}/approve`, {})).statusCode).toBe(404);
+    expect((await as(other, 'GET', '/approvals?scope=all')).statusCode).toBe(403);
+
+    const ok = await as(session, 'POST', `/approvals/${held.approvalId}/approve`, { note: 'checked' });
+    expect(ok.json()).toMatchObject({ status: 'approved', decidedBy: 'user-1', note: 'checked', canDecide: false });
+    expect((await as(session, 'POST', `/approvals/${held.approvalId}/reject`, {})).statusCode).toBe(400);
+    const [audit] = await h.services.repos.audit.list(seeded.tenantId, { action: 'approval.approve' });
+    expect(audit).toMatchObject({ subject: 'user-1', toolName: 'rh_marcacao_delete', details: { approvalId: held.approvalId, approver: 'self' } });
+    expect(JSON.stringify(audit!.details)).not.toContain('checked');
+
+    expect((await del(agent, marcacao(7))).isError).toBeFalsy();
+    expect((await as(session, 'GET', `/approvals/${held.approvalId}`)).json()).toMatchObject({ status: 'consumed' });
+    expect((await as(session, 'GET', `/approvals/${held.approvalId}`)).json().args).toBeUndefined();
+  });
 });

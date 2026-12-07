@@ -1048,3 +1048,39 @@ export const oauthClientSchema = z
 
 export const oauthClientQuery = pageQuery.extend({ kind: z.enum(['cimd', 'dcr']).optional() });
 export const oauthClientPatchSchema = z.object({ disabled: z.boolean().describe('Disabling revokes every grant of the app on all tenants') });
+
+// ------------------------------------------------------------- approvals (F21.6, ADR-031)
+export const approvalStatusSchema = z.enum(['pending', 'approved', 'rejected', 'expired', 'consumed']);
+
+export const approvalQuery = z.object({
+  status: approvalStatusSchema.optional(),
+  /** `decidable` (default): what the caller may decide; `mine`: what the caller asked for; `all`: gateway-admin only. */
+  scope: z.enum(['decidable', 'mine', 'all']).default('decidable'),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+});
+
+export const approvalSchema = z
+  .object({
+    id: z.uuid(),
+    /** Effective status: a pending or approved request past its validity reads as `expired`. */
+    status: approvalStatusSchema,
+    tool: z.object({ id: z.uuid(), name: z.string(), version: z.number().int(), effect: z.enum(TOOL_EFFECTS) }),
+    requester: z.string(),
+    clientId: z.string().nullable(),
+    approver: z.object({ kind: z.enum(['self', 'role']), role: z.string().nullable() }),
+    ruleId: z.string(),
+    canDecide: z.boolean(),
+    url: z.string(),
+    createdAt: isoDate,
+    expiresAt: isoDate,
+    decidedBy: z.string().nullable(),
+    decidedAt: isoDate.nullable(),
+    note: z.string().nullable(),
+    consumedAt: isoDate.nullable(),
+    /** Redacted arguments (detail only; dropped once decided negatively, used or expired). */
+    args: z.unknown().optional(),
+    argsTruncated: z.boolean().optional(),
+  })
+  .meta({ id: 'ApprovalRequest' });
+
+export const approvalDecisionSchema = z.object({ note: z.string().trim().max(500).optional() });

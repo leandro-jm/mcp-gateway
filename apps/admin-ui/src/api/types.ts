@@ -655,3 +655,25 @@ export interface OAuthClient {
   disabledAt: string | null;
   createdAt: string;
 }
+
+/** Human approval request of one call (F21.6, ADR-031). */
+export interface ApprovalRequest {
+  id: string;
+  status: 'pending' | 'approved' | 'rejected' | 'expired' | 'consumed';
+  tool: { id: string; name: string; version: number; effect: ToolEffect };
+  requester: string;
+  clientId: string | null;
+  approver: { kind: 'self' | 'role'; role: string | null };
+  ruleId: string;
+  canDecide: boolean;
+  url: string;
+  createdAt: string;
+  expiresAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  note: string | null;
+  consumedAt: string | null;
+  /** Detail only: the redacted arguments, while the request can still be decided or used. */
+  args?: unknown;
+  argsTruncated?: boolean;
+}

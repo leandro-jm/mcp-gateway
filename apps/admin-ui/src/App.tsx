@@ -14,6 +14,7 @@ const ComposerPage = lazy(() => import('./pages/Composer').then((m) => ({ defaul
 const PoliciesPage = lazy(() => import('./pages/Policies').then((m) => ({ default: m.PoliciesPage })));
 const PiiPage = lazy(() => import('./pages/Pii').then((m) => ({ default: m.PiiPage })));
 const ProjectionsPage = lazy(() => import('./pages/Projections').then((m) => ({ default: m.ProjectionsPage })));
+const ApprovalsPage = lazy(() => import('./pages/Approvals').then((m) => ({ default: m.ApprovalsPage })));
 const DriftPage = lazy(() => import('./pages/Drift').then((m) => ({ default: m.DriftPage })));
 const ObservabilityPage = lazy(() => import('./pages/Observability').then((m) => ({ default: m.ObservabilityPage })));
 const CallsPage = lazy(() => import('./pages/Calls').then((m) => ({ default: m.CallsPage })));
@@ -47,6 +48,8 @@ export function App() {
           <Route path="/policies" element={<PoliciesPage />} />
           <Route path="/pii" element={<PiiPage />} />
           <Route path="/projections" element={<ProjectionsPage />} />
+          <Route path="/approvals" element={<ApprovalsPage />} />
+          <Route path="/approvals/:id" element={<ApprovalsPage />} />
           <Route path="/drift" element={<DriftPage />} />
           <Route path="/observability" element={<ObservabilityPage />} />
           <Route path="/calls" element={<CallsPage />} />

@@ -4,6 +4,10 @@ import { defineMessages } from '../messages';
 export const admin = defineMessages('admin', {
   en: {
     'admin.noTeam': '(no team)',
+    'admin.approvalSessionRequired': 'approvals are decided only by a person logged in to the Admin UI (session token), never with an API or app token',
+    'admin.approvalNotDecider': 'you cannot decide this approval request',
+    'admin.approvalOwnRoleRequest': 'a request that needs another person (four eyes) cannot be decided by whoever made it',
+    'admin.approvalNotPending': 'this approval request is no longer pending (decided or expired)',
     'admin.toolManageForbidden': 'only gateway-admin or owners of team {team} can change this tool',
     'admin.renameAdminOnly': 'only gateway-admin can rename a tool (policies match the name)',
     'admin.effectLowerAdminOnly': 'only gateway-admin can lower the effect of a tool (the effect drives policy)',
@@ -41,6 +45,10 @@ export const admin = defineMessages('admin', {
   },
   'pt-BR': {
     'admin.noTeam': '(sem time)',
+    'admin.approvalSessionRequired': 'aprovações só são decididas por uma pessoa logada na Admin UI (token de sessão), nunca com token de API ou de aplicativo',
+    'admin.approvalNotDecider': 'você não pode decidir este pedido de aprovação',
+    'admin.approvalOwnRoleRequest': 'um pedido que exige outra pessoa (quatro olhos) não pode ser decidido por quem o fez',
+    'admin.approvalNotPending': 'este pedido de aprovação não está mais pendente (decidido ou expirado)',
     'admin.toolManageForbidden': 'apenas gateway-admin ou owners do time {team} podem alterar esta tool',
     'admin.renameAdminOnly': 'apenas gateway-admin pode renomear uma tool (as policies casam pelo nome)',
     'admin.effectLowerAdminOnly': 'apenas gateway-admin pode baixar o efeito de uma tool (o efeito governa a política)',
@@ -78,6 +86,10 @@ export const admin = defineMessages('admin', {
   },
   es: {
     'admin.noTeam': '(sin equipo)',
+    'admin.approvalSessionRequired': 'las aprobaciones solo las decide una persona con sesión en la Admin UI (token de sesión), nunca con un token de API o de aplicación',
+    'admin.approvalNotDecider': 'usted no puede decidir esta solicitud de aprobación',
+    'admin.approvalOwnRoleRequest': 'una solicitud que exige otra persona (cuatro ojos) no la puede decidir quien la hizo',
+    'admin.approvalNotPending': 'esta solicitud de aprobación ya no está pendiente (decidida o expirada)',
     'admin.toolManageForbidden': 'solo gateway-admin u owners del equipo {team} pueden modificar esta tool',
     'admin.renameAdminOnly': 'solo gateway-admin puede renombrar una tool (las policies se aplican por nombre)',
     'admin.effectLowerAdminOnly': 'solo gateway-admin puede bajar el efecto de una tool (el efecto rige la política)',

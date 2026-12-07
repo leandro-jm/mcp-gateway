@@ -22,6 +22,7 @@ import {
   Settings,
   ShieldCheck,
   SlidersHorizontal,
+  UserCheck,
   Users,
   Waypoints,
   Workflow,
@@ -33,7 +34,7 @@ import { LanguageSelector } from './LanguageSelector';
 import { ThemeSelector } from './ThemeSelector';
 import { api } from '../api/client';
 import { useSession } from '../api/session';
-import type { DriftEvent, Page, Tool } from '../api/types';
+import type { ApprovalRequest, DriftEvent, Page, Tool } from '../api/types';
 import { useT, type UiMessageKey } from '../i18n';
 import { enumLabel, TOOL_STATE_LABEL } from '../lib/labels';
 import { useOnboarding } from '../lib/onboarding';
@@ -70,6 +71,7 @@ const NAV: Array<{ group: UiMessageKey; items: NavItem[] }> = [
   {
     group: 'shell.navGroupManage',
     items: [
+      { to: '/approvals', label: 'shell.navApprovals', icon: <UserCheck size={18} strokeWidth={1.8} /> },
       { to: '/drift', label: 'shell.navDrift', icon: <GitCompareArrows size={18} strokeWidth={1.8} /> },
       { to: '/observability', label: 'shell.navObservability', icon: <Activity size={18} strokeWidth={1.8} /> },
       { to: '/calls', label: 'shell.navCalls', icon: <ListTree size={18} strokeWidth={1.8} /> },
@@ -221,6 +223,13 @@ export function Shell({ children }: { children: ReactNode }) {
     refetchInterval: 30_000,
   });
   const pending = drift.data?.total ?? 0;
+  // human approvals the signed-in person may decide (ADR-031)
+  const approvals = useQuery({
+    queryKey: [tenant, 'approvals', 'badge'],
+    queryFn: () => api<Page<ApprovalRequest>>('/approvals?scope=decidable&status=pending&limit=200'),
+    refetchInterval: 30_000,
+  });
+  const toDecide = approvals.data?.total ?? 0;
   const onboarding = useOnboarding();
   const onboardingLeft = onboarding.isLoading ? 0 : onboarding.total - onboarding.done;
   const env = import.meta.env.VITE_ENV_LABEL ?? 'DEV';
@@ -262,6 +271,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   {item.icon}
                   <span>{t(item.label)}</span>
                   {item.to === '/drift' && pending > 0 && <span className="count">{pending}</span>}
+                  {item.to === '/approvals' && toDecide > 0 && <span className="count strong">{toDecide}</span>}
                   {item.to === '/onboarding' && onboardingLeft > 0 && <span className="count strong">{onboardingLeft}</span>}
                 </NavLink>
               ))}
