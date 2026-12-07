@@ -1,6 +1,6 @@
-import { Forbidden, NotFound, ValidationError } from '@mcp-gateway/core';
+import { effectSeverity, Forbidden, NotFound, ValidationError } from '@mcp-gateway/core';
 import type { Source } from '@mcp-gateway/db';
-import { buildManualTool, ManualToolError, type ManualToolSpec } from '@mcp-gateway/openapi-toolgen';
+import { buildManualTool, effectFor, ManualToolError, type ManualToolSpec } from '@mcp-gateway/openapi-toolgen';
 import { msg } from '@mcp-gateway/i18n/server';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { z } from 'zod';
@@ -14,12 +14,16 @@ import { canManageTool } from './tools';
 type ManualBody = z.output<typeof manualToolSchema>;
 
 /**
- * Annotations drive policy (`annotation:readOnlyHint` rules, destructive tools need an explicit
- * allow), so only gateway-admin may declare them; for owners they follow the HTTP method.
+ * The effect drives policy (high-risk tools need an explicit allow, ADR-031), so only
+ * gateway-admin may declare any effect or legacy annotations; an owner may only raise the effect
+ * derived from the method and path, never lower it.
  */
 function build(body: ManualBody, admin: boolean) {
   try {
-    return buildManualTool({ ...body, ...(admin ? {} : { annotations: undefined }) } as ManualToolSpec);
+    if (admin) return buildManualTool(body as ManualToolSpec);
+    const derived = effectFor({ method: body.method, path: body.path }).effect;
+    const raised = body.effect && effectSeverity(body.effect) > effectSeverity(derived) ? body.effect : undefined;
+    return buildManualTool({ ...body, annotations: undefined, effect: raised } as ManualToolSpec);
   } catch (err) {
     if (err instanceof ManualToolError) throw new ValidationError(err.msg);
     throw err;
@@ -62,6 +66,8 @@ export const manualToolRoutes: FastifyPluginAsyncZod<{ services: Services }> = a
         operationRef: b.operationRef,
         inputSchema: b.inputSchema,
         outputSchema: b.outputSchema,
+        effect: b.effect,
+        effectSource: b.effectSource,
         annotations: b.annotations,
         state: 'disabled',
         ownerTeam,
@@ -108,6 +114,8 @@ export const manualToolRoutes: FastifyPluginAsyncZod<{ services: Services }> = a
           operationRef: b.operationRef,
           inputSchema: b.inputSchema,
           outputSchema: b.outputSchema,
+          effect: b.effect,
+          effectSource: b.effectSource,
           annotations: b.annotations,
           version: current.version + 1,
         },

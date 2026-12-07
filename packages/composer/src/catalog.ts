@@ -1,4 +1,4 @@
-import type { ToolAnnotations } from '@mcp-gateway/core';
+import { isHighRisk, type ToolAnnotations, type ToolEffect } from '@mcp-gateway/core';
 import { COMPOSER_LIMITS } from './limits';
 
 type JsonSchema = Record<string, unknown>;
@@ -14,6 +14,8 @@ export interface ComposerTool {
   /** `operationRef.mapping.response.wrap`: how a non-object response was wrapped in the output schema. */
   responseWrap?: 'items' | 'value';
   annotations: ToolAnnotations;
+  /** Effective effect (ADR-031); when present it wins over the annotations. */
+  effect?: ToolEffect;
 }
 
 /** Tool entry of the `<catalog>` block sent to the model. */
@@ -23,7 +25,9 @@ export interface PromptTool {
   description: string;
   state: ComposerTool['state'];
   readOnly: boolean;
+  /** High-risk effect (destructive, external or financial). */
   destructive: boolean;
+  effect?: ToolEffect;
   input: JsonSchema;
   /** Shape of `$steps.<id>` (the raw upstream body); `null` = unknown. */
   output: JsonSchema | null;
@@ -81,8 +85,9 @@ export function toPromptTool(tool: ComposerTool): PromptTool {
     ...(tool.title ? { title: tool.title } : {}),
     description: truncate(tool.description.replace(/\s+/g, ' ').trim(), COMPOSER_LIMITS.maxDescriptionChars),
     state: tool.state,
-    readOnly: tool.annotations.readOnlyHint === true,
-    destructive: tool.annotations.destructiveHint === true,
+    readOnly: tool.effect ? tool.effect === 'read' : tool.annotations.readOnlyHint === true,
+    destructive: tool.effect ? isHighRisk(tool.effect) : tool.annotations.destructiveHint === true,
+    ...(tool.effect ? { effect: tool.effect } : {}),
     input: compactSchema(tool.inputSchema),
     output: output ? compactSchema(output) : null,
   };

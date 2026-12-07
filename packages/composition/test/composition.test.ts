@@ -9,6 +9,7 @@ const tool = (name: string, extra: Partial<CatalogTool> = {}): CatalogTool => ({
   state: 'enabled',
   inputSchema: { type: 'object', properties: { id: { type: 'string' }, colaborador: { type: 'string' }, desde: { type: 'string' } }, additionalProperties: false },
   annotations: { readOnlyHint: true },
+  effect: 'read',
   ...extra,
 });
 
@@ -17,7 +18,7 @@ const catalog = new Map(
     tool('rh_colaboradores_get', { inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false } }),
     tool('rh_escalas_list'),
     tool('rh_marcacoes_list'),
-    tool('rh_marcacao_delete', { annotations: { readOnlyHint: false, destructiveHint: true }, inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } }),
+    tool('rh_marcacao_delete', { annotations: { readOnlyHint: false, destructiveHint: true }, effect: 'destructive', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } }),
     tool('rh_antiga', { state: 'removed' }),
     tool('rh_composta', { kind: 'composite' }),
   ].map((t) => [t.name, t]),
@@ -115,6 +116,7 @@ describe('composition language (F7b.2)', () => {
     const def = base();
     def.steps.push({ id: 'del', tool: 'rh_marcacao_delete', args: { id: '$steps.colab.id' } } as never);
     expect(validateComposite(def, catalog).annotations).toEqual({ readOnlyHint: false, destructiveHint: true });
+    expect(validateComposite(def, catalog).effect).toBe('destructive');
   });
 });
 

@@ -1,3 +1,4 @@
+import { effectSeverity, type ToolEffect } from '@mcp-gateway/core';
 import type { JsonSchema } from './normalize';
 
 export type ChangeKind =
@@ -11,6 +12,7 @@ export type ChangeKind =
   | 'description_changed'
   | 'name_changed'
   | 'annotations_changed'
+  | 'effect_changed'
   | 'operation_changed';
 
 export interface SchemaChange {
@@ -33,6 +35,8 @@ export interface DiffableTool {
   inputSchema: JsonSchema;
   outputSchema: JsonSchema | null;
   annotations: object;
+  /** Absent on tools stored before ADR-031; compared only when both sides have it. */
+  effect?: ToolEffect | null;
   operationRef?: { method: string; path: string } | null;
 }
 
@@ -99,6 +103,11 @@ export function diffTools(prev: DiffableTool, next: DiffableTool): ToolDiff {
   if (prev.description !== next.description) changes.push({ kind: 'description_changed', path: 'description', breaking: false });
   if (JSON.stringify(prev.annotations) !== JSON.stringify(next.annotations)) {
     changes.push({ kind: 'annotations_changed', path: 'annotations', breaking: false, from: prev.annotations, to: next.annotations });
+  }
+  if (prev.effect && next.effect && prev.effect !== next.effect) {
+    // a tool that becomes riskier goes back to review (ADR-031); a safer one is just a change
+    const raised = effectSeverity(next.effect) > effectSeverity(prev.effect);
+    changes.push({ kind: 'effect_changed', path: 'effect', breaking: raised, from: prev.effect, to: next.effect });
   }
   if (prev.operationRef && next.operationRef && (prev.operationRef.method !== next.operationRef.method || prev.operationRef.path !== next.operationRef.path)) {
     changes.push({ kind: 'operation_changed', path: 'operation', breaking: true });

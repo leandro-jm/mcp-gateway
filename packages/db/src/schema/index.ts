@@ -1,4 +1,4 @@
-import type { OperationRef, ToolAnnotations } from '@mcp-gateway/core';
+import { TOOL_EFFECTS, type EffectSource, type OperationRef, type ToolAnnotations } from '@mcp-gateway/core';
 import { sql } from 'drizzle-orm';
 import {
   bigserial,
@@ -43,6 +43,7 @@ export const credentialType = pgEnum('credential_type', [
 ]);
 export const toolKind = pgEnum('tool_kind', ['openapi', 'manual', 'composite']);
 export const toolState = pgEnum('tool_state', ['disabled', 'enabled', 'deprecated', 'removed']);
+export const toolEffect = pgEnum('tool_effect', TOOL_EFFECTS);
 export const subjectType = pgEnum('subject_type', ['role', 'client', 'user', 'group']);
 export const policyEffect = pgEnum('policy_effect', ['allow', 'deny']);
 export const failureMode = pgEnum('failure_mode', ['abort', 'partial']);
@@ -318,6 +319,10 @@ export const tools = pgTable(
     operationRef: jsonb('operation_ref').$type<OperationRef>(),
     inputSchema: jsonb('input_schema').$type<JsonObject>().notNull(),
     outputSchema: jsonb('output_schema').$type<JsonObject>(),
+    /** Server-side effect (ADR-031); the effective one is `overrides.effect ?? effect`. */
+    effect: toolEffect('effect').notNull().default('write'),
+    effectSource: text('effect_source').$type<EffectSource>().notNull().default('method'),
+    /** MCP hints derived from the effect when the tool was generated. */
     annotations: jsonb('annotations').$type<ToolAnnotations>().notNull().default({}),
     state: toolState('state').notNull().default('disabled'),
     specHash: text('spec_hash'),

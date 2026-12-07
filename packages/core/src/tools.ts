@@ -1,4 +1,5 @@
 /** Tool domain rules (pure). */
+import type { ToolEffect } from './effect';
 
 export type ToolState = 'disabled' | 'enabled' | 'deprecated' | 'removed';
 export type ToolKind = 'openapi' | 'manual' | 'composite';
@@ -10,6 +11,8 @@ export interface ToolOverrides {
   description?: string;
   /** JSON Merge Patch (RFC 7386) applied over the generated input schema. */
   inputSchema?: Record<string, unknown>;
+  /** Effect override (ADR-031). Owners may only raise the severity; lowering it is admin-only. */
+  effect?: ToolEffect;
 }
 
 export interface ToolBase {

@@ -1,4 +1,4 @@
-import { applyOverrides, type ToolKind, type ToolState } from '@mcp-gateway/core';
+import { annotationsFromEffect, applyOverrides, effectiveEffect, type ToolEffect, type ToolKind, type ToolState } from '@mcp-gateway/core';
 import { piiRules, policies, projections, tenantThemes, toolViews, type Db, type OperationRef, type ToolAnnotations } from '@mcp-gateway/db';
 import { parseToolViews, validateSpec, validateTheme, type ThemeTokens, type ToolViews } from '@mcp-ui-kit/view-spec';
 import { and, eq } from 'drizzle-orm';
@@ -16,6 +16,9 @@ export interface SnapshotTool {
   description: string;
   inputSchema: Record<string, unknown>;
   outputSchema: Record<string, unknown> | null;
+  /** Effective effect (owner override or generated, ADR-031): what the policy reads. */
+  effect: ToolEffect;
+  /** MCP hints derived from `effect`, as published in `tools/list`. */
   annotations: ToolAnnotations;
   state: ToolState;
   operationRef: OperationRef | null;
@@ -113,6 +116,7 @@ export async function buildSnapshot(
   ]);
   const snapshotTools = tools.map((t) => {
     const eff = applyOverrides(t);
+    const effect = effectiveEffect(t.effect, t.overrides);
     return {
       id: t.id,
       kind: t.kind,
@@ -124,7 +128,8 @@ export async function buildSnapshot(
       description: eff.description,
       inputSchema: eff.inputSchema,
       outputSchema: t.outputSchema,
-      annotations: t.annotations,
+      effect,
+      annotations: annotationsFromEffect(effect, t.annotations),
       state: t.state,
       operationRef: t.operationRef,
       ownerTeam: t.ownerTeam,

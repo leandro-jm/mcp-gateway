@@ -1,4 +1,5 @@
-import type { BodyMapping, OperationRef, ParamMapping, ToolAnnotations } from '@mcp-gateway/core';
+import { annotationsFromEffect, effectFromAnnotations, type BodyMapping, type EffectSource, type OperationRef, type ParamMapping, type ToolAnnotations, type ToolEffect } from '@mcp-gateway/core';
+import { effectFor } from './effect';
 import { msg, translate, type ServerMessage } from '@mcp-gateway/i18n/server';
 import { annotationsFor, snake } from './generate';
 import { inferSchema } from './infer';
@@ -23,6 +24,9 @@ export interface ManualToolSpec {
   outputSchema?: JsonSchema | null;
   /** Sample response used to infer the output schema. */
   exampleResponse?: unknown;
+  /** Explicit effect (ADR-031); wins over `annotations`. */
+  effect?: ToolEffect;
+  /** Legacy: converted into an effect when `effect` is absent. */
   annotations?: ToolAnnotations;
 }
 
@@ -30,6 +34,8 @@ export interface ManualToolBuild {
   inputSchema: JsonSchema;
   outputSchema: JsonSchema | null;
   operationRef: OperationRef;
+  effect: ToolEffect;
+  effectSource: EffectSource;
   annotations: ToolAnnotations;
 }
 
@@ -108,6 +114,17 @@ export function buildManualTool(spec: ManualToolSpec): ManualToolBuild {
       path: spec.path,
       mapping: { params: mapping, ...(body ? { body } : {}), response: { contentType: 'application/json', ...(wrap ? { wrap } : {}) } },
     },
-    annotations: spec.annotations ?? annotationsFor(method),
+    ...manualEffect(spec, method),
   };
+}
+
+function manualEffect(spec: ManualToolSpec, method: string): Pick<ManualToolBuild, 'effect' | 'effectSource' | 'annotations'> {
+  const base = { ...annotationsFor(method), ...spec.annotations };
+  if (spec.effect) return { effect: spec.effect, effectSource: 'manual', annotations: annotationsFromEffect(spec.effect, base) };
+  if (spec.annotations) {
+    const effect = effectFromAnnotations(spec.annotations);
+    return { effect, effectSource: 'manual', annotations: annotationsFromEffect(effect, base) };
+  }
+  const { effect, source } = effectFor({ method, path: spec.path });
+  return { effect, effectSource: source, annotations: annotationsFromEffect(effect, base) };
 }

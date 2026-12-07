@@ -22,7 +22,8 @@ export const CRAWL_JOBS = {
 
 /** Pub/sub channel for registry snapshot invalidation (payload: tenantId). */
 export const REGISTRY_INVALIDATE_CHANNEL = 'registry:invalidate';
-export const registrySnapshotKey = (tenantId: string) => `registry:snapshot:${tenantId}`;
+/** Versioned with the snapshot shape: a deploy that changes it never reads an old cached one (v2: ADR-031 effect). */
+export const registrySnapshotKey = (tenantId: string) => `registry:snapshot:v2:${tenantId}`;
 export const registryGenerationKey = (tenantId: string) => `registry:gen:${tenantId}`;
 
 export const WEBHOOK_QUEUE = 'webhooks';

@@ -1,4 +1,4 @@
-import { applyOverrides, buildSearchText, Conflict, NotFound, ValidationError, type ToolOverrides } from '@mcp-gateway/core';
+import { applyOverrides, buildSearchText, Conflict, effectFromAnnotations, effectiveEffect, NotFound, ValidationError, type EffectSource, type ToolEffect, type ToolOverrides } from '@mcp-gateway/core';
 import { msg } from '@mcp-gateway/i18n/server';
 import { and, asc, count, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../client';
@@ -29,6 +29,8 @@ export interface ToolCreateInput {
   operationRef?: OperationRef | null;
   inputSchema: JsonObject;
   outputSchema?: JsonObject | null;
+  effect?: ToolEffect;
+  effectSource?: EffectSource;
   annotations?: ToolAnnotations;
   state?: ToolStateValue;
   specHash?: string | null;
@@ -42,9 +44,15 @@ export interface SearchHit {
   rank: number;
 }
 
+/** Callers that still send only annotations get the effect they imply (ADR-031). */
+function withEffect<T extends Partial<ToolCreateInput>>(input: T): T {
+  if (input.effect || !input.annotations) return input;
+  return { ...input, effect: effectFromAnnotations(input.annotations) };
+}
+
 const searchTextOf = (t: Tool) => {
   const eff = applyOverrides(t);
-  return buildSearchText({ ...eff, tags: t.tags, kind: t.kind, annotations: t.annotations });
+  return buildSearchText({ ...eff, tags: t.tags, kind: t.kind, effect: effectiveEffect(t.effect, t.overrides) });
 };
 
 /** Effective name (owner override or generated name). */
@@ -119,7 +127,7 @@ export class ToolsRepo {
       return await this.db.transaction(async (tx) => {
         const [row] = await tx
           .insert(tools)
-          .values({ ...input, tenantId })
+          .values({ ...withEffect(input), tenantId })
           .returning();
         await tx.insert(toolVersions).values({
           toolId: row!.id,
@@ -146,7 +154,7 @@ export class ToolsRepo {
     return this.db.transaction(async (tx) => {
       const [row] = await tx
         .update(tools)
-        .set({ ...patch, updatedAt: new Date() })
+        .set({ ...withEffect(patch), updatedAt: new Date() })
         .where(and(eq(tools.tenantId, tenantId), eq(tools.id, id)))
         .returning();
       if (!row) throw new NotFound('tool', id);

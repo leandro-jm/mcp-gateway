@@ -1,4 +1,4 @@
-import { credentialInputSchema, CREDENTIAL_TYPES } from '@mcp-gateway/core';
+import { credentialInputSchema, CREDENTIAL_TYPES, TOOL_EFFECTS } from '@mcp-gateway/core';
 import { LOCALES } from '@mcp-gateway/i18n';
 import { z } from 'zod';
 
@@ -490,6 +490,7 @@ export const manualToolSchema = z.object({
     .optional(),
   outputSchema: jsonObject.optional(),
   exampleResponse: z.unknown().optional().describe('Sample response used to infer the output schema'),
+  effect: z.enum(TOOL_EFFECTS).optional().describe('Server-side effect (ADR-031). Owners may only raise the one derived from the method and path'),
   annotations: z
     .object({ readOnlyHint: z.boolean().optional(), destructiveHint: z.boolean().optional(), idempotentHint: z.boolean().optional() })
     .optional(),

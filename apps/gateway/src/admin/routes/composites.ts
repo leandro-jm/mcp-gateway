@@ -154,6 +154,7 @@ export const compositeRoutes: FastifyPluginAsyncZod<{ services: Services }> = as
             description: def.description,
             title: def.title ?? null,
             inputSchema: def.input,
+            effect: v.effect,
             annotations: v.annotations,
             version,
             ...(v.valid ? {} : { state: tool.state === 'removed' ? 'removed' : 'disabled' }),
