@@ -855,7 +855,7 @@ Objetivo: o gateway vira Authorization Server da spec MCP 2026-07-28, para que c
 #### Fase B — Login federado (OIDC)
 
 **F20.11 Persistência e dependência**
-- Migration 0027: `tenant_identity_providers` (secret cifrado com a data key do tenant) e `user_identities`; `openid-client` com `fetch` via `outboundFetch`.
+- Migration 0029 (renumerada pela F21): `tenant_identity_providers` (secret cifrado com a data key do tenant) e `user_identities`; `openid-client` com `fetch` via `outboundFetch`.
 - CA: repositórios com `tenantId`; o secret nunca sai do repositório em claro.
 
 **F20.12 Fluxo de SSO**
@@ -869,6 +869,39 @@ Objetivo: o gateway vira Authorization Server da spec MCP 2026-07-28, para que c
 **F20.14 Testes e fechamento da fase B**
 - IdP OIDC fake no testkit; `security/oauth-sso` com T19; E2E Playwright do login SSO; CHANGELOG e ADR-030 aceito.
 - CA: isolamento entre tenants com IdPs diferentes; JIT desligado recusa usuário desconhecido.
+
+### F21 — Efeito das tools e aprovação humana (ADR-031)
+
+Objetivo: o risco de uma tool passa a ser classificado pelo servidor (`read`, `write`, `external`, `destructive`, `financial`), separado das annotations, que viram dicas derivadas dele. Tudo que envia, paga ou apaga pode exigir aprovação humana fora do cliente, com falha fechada quando nenhum canal de aprovação existe. Sem regras `require_approval`, a execução é a de hoje.
+
+**F21.1 ADR e plano**
+- ADR-031, ameaças T20–T22 no ADR-003, revisão do ADR-022, marco M12.
+
+**F21.2 Modelo de efeito**
+- `ToolEffect` no `core` com severidade e annotations derivadas; `effectFor` no `openapi-toolgen` (`x-mcp-effect`, método e heurística por verbo em en, pt e es); `effect_changed` breaking quando a severidade sobe; manual tools e compostas; migration 0027 (com down) com `tools.effect` e `tools.effect_source`; snapshot com o efeito efetivo (`overrides.effect`).
+- CA: `POST /pagamentos` sai `financial`; uma tool que sobe de severidade volta a `disabled`; o `tools/list` publica annotations coerentes com o efeito efetivo.
+
+**F21.3 Consumidores e edição do efeito**
+- Política (seletor `effect:` e allow explícito para todo efeito de alto risco), frase de efeito, busca, roteador, Composer, playground, dry-run e SDK; `PATCH /tools/:id` aceita `effect` (owner só sobe a severidade); efeito no drawer da tool e no preview de importação.
+- CA: `*` não cobre uma tool `financial`; owner não baixa a severidade; textos nos três locales.
+
+**F21.4 Regra `require_approval`**
+- Efeito de regra novo, que nunca concede acesso; `conditions.approval` (`self` ou `role`, `ttlSec`); obrigação `approval` na decisão e no simulador; editor de políticas.
+- CA: a regra sozinha não dá acesso; condições em `args` decidem a obrigação; condição ilegível aplica a obrigação; a mais estrita vence.
+
+**F21.5 Aprovação na execução**
+- Migration 0028 (com down): valor `require_approval` no enum, `approval_requests` e `call_events.approval`; estágio `approval` depois do `authz`; pedido com prévia redigida e cifrada; consumo atômico preso ao hash dos argumentos; token do ADR-022 com hash dos argumentos e nonce no Redis; compostas; `CallEvent.approval`, auditoria e métrica; limpeza na manutenção.
+- CA: sem aprovação o upstream não é chamado; aprovação vale uma execução e só para os mesmos argumentos; principal `service` com aprovador `self` é negado; o evento não carrega argumentos.
+
+**F21.6 Tela de aprovações**
+- `GET /approvals`, `GET /approvals/:id`, `POST /approvals/:id/approve|reject` (só token `session`), `/settings/approvals`; página Aprovações e contador de pendentes na Admin UI.
+- CA: tokens `api` e `oauth` não decidem; aprovador `role` não decide o próprio pedido; isolamento de tenant.
+
+**F21.7 Testes e fechamento**
+- `security/approvals` com T20–T22, E2E da tela de aprovações, CHANGELOG.
+- CA: todos os casos de T20–T22 cobertos; regressão das políticas e do ADR-022 verde.
+
+> As migrations da fase B da F20 (F20.11) passam a usar o número seguinte ao da 0028.
 
 ---
 
@@ -887,6 +920,7 @@ Objetivo: o gateway vira Authorization Server da spec MCP 2026-07-28, para que c
 | M9 — UI generativa | F18 | Resultados das tools viram tabela, gráfico, formulário e plano com confirmação em qualquer host MCP Apps |
 | M10 — Roteamento assistido | F19 | Modelos de decisão reordenam a busca, encurtam a lista de tools e passam escritas por um gate de risco, como plugin opcional |
 | M11 — Clientes OAuth e SSO | F20 | Clientes MCP que só falam OAuth conectam com a identidade do usuário, e o login humano pode vir do IdP OIDC do tenant |
+| M12 — Ações com aprovação humana | F21 | O servidor classifica o efeito de cada tool, e envios, pagamentos e exclusões podem exigir aprovação humana fora do cliente |
 
 M2 é o mínimo para qualquer uso com dados reais de clientes.
 

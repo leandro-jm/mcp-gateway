@@ -79,3 +79,8 @@ Clientes sem UI e o Playground continuam recebendo exatamente o resultado de hoj
 - Tools sem view, clientes sem UI e o Playground não mudam de comportamento.
 - O gate de confirmação muda o fluxo de tools destrutivas com view ativa para clientes 2026-07-28 com UI: a execução passa a exigir um clique humano.
 - Templates HTML enviados por tenant, A2UI e AG-UI ficam fora do escopo. Reavaliar o A2UI quando sair a 1.0 e houver um host consumidor concreto.
+
+## Revisão (ADR-031, 2026-12-07)
+- O `confirmToken` passa a incluir o hash canônico dos argumentos: o clique humano confirma aquela chamada, não qualquer chamada da mesma tool nos 10 minutos seguintes.
+- O nonce de uso único sai da memória da réplica e vai para o Redis (`SET NX` com TTL), valendo para todas as réplicas.
+- A confirmação na view também satisfaz a obrigação `require_approval` quando o aprovador é `self` (ADR-031).
