@@ -1,7 +1,8 @@
 import { META_KEYS, type ToolViews } from '@mcp-ui-kit/view-spec';
+import { viewHtml } from '@mcp-ui-kit/views';
 import { describe, expect, it } from 'vitest';
 import type { CallContext } from '../src/proxy/executor';
-import { clientHasUi, ConfirmTokens, descriptorUiMeta, fieldErrors, resultUiMeta, tileHost, uiRequestOf } from '../src/proxy/ui';
+import { clientHasUi, confirmBinding, ConfirmTokens, descriptorUiMeta, fieldErrors, resultUiMeta, tileHost, uiRequestOf } from '../src/proxy/ui';
 import type { RegistrySnapshot } from '../src/registry/snapshot';
 
 const table: ToolViews = { version: 1, result: { kind: 'table', data: 'items', columns: [{ field: 'nome' }] } };
@@ -49,15 +50,32 @@ describe('generative UI helpers (ADR-022)', () => {
     expect(fieldErrors(undefined, 'en')).toEqual({});
   });
 
-  it('confirmation tokens: bound to tenant, subject and tool, single use', async () => {
+  it('confirmation tokens: bound to tenant, subject, client, tool and arguments, single use', async () => {
     const tokens = new ConfirmTokens(async (t) => Buffer.from(`key-${t}`));
-    const tok = await tokens.issue(ctx(), 'rh_delete');
-    expect(await tokens.consume(ctx('user-2'), 'rh_delete', tok)).toBe(false);
-    expect(await tokens.consume(ctx('user-1', 't2'), 'rh_delete', tok)).toBe(false);
-    expect(await tokens.consume(ctx(), 'rh_other', tok)).toBe(false);
-    expect(await tokens.consume(ctx(), 'rh_delete', `${tok}x`)).toBe(false);
-    expect(await tokens.consume(ctx(), 'rh_delete', 'garbage')).toBe(false);
-    expect(await tokens.consume(ctx(), 'rh_delete', tok)).toBe(true);
-    expect(await tokens.consume(ctx(), 'rh_delete', tok)).toBe(false);
+    const plan: ToolViews = { version: 1, input: { kind: 'plan', tool: 'rh_delete', steps: [{ title: 'x', effect: 'write' }], fields: { type: 'object', properties: { motivo: { type: 'string' } } } } } as ToolViews;
+    const bound = confirmBinding(plan, { id: 'a' });
+    const tok = await tokens.issue(ctx(), 'rh_delete', bound);
+    expect(await tokens.consume(ctx('user-2'), 'rh_delete', bound, tok)).toBe(false);
+    expect(await tokens.consume(ctx('user-1', 't2'), 'rh_delete', bound, tok)).toBe(false);
+    expect(await tokens.consume({ ...ctx(), principal: { sub: 'user-1', clientId: 'other-app' } } as unknown as CallContext, 'rh_delete', bound, tok)).toBe(false);
+    expect(await tokens.consume(ctx(), 'rh_other', bound, tok)).toBe(false);
+    expect(await tokens.consume(ctx(), 'rh_delete', confirmBinding(plan, { id: 'b' }), tok)).toBe(false);
+    expect(await tokens.consume(ctx(), 'rh_delete', bound, `${tok}x`)).toBe(false);
+    expect(await tokens.consume(ctx(), 'rh_delete', bound, 'garbage')).toBe(false);
+    // the plan's own fields are filled in by the human on confirmation
+    expect(await tokens.consume(ctx(), 'rh_delete', confirmBinding(plan, { id: 'a', motivo: 'duplicada' }), tok)).toBe(true);
+    expect(await tokens.consume(ctx(), 'rh_delete', bound, tok)).toBe(false);
+  });
+
+  /**
+   * Security review 2026-12 (finding pending in @mcp-ui-kit): the map MCP App binds the marker
+   * tooltip to the label read from the tool result, as a string, and Leaflet writes string
+   * tooltips with `innerHTML`. A record whose label field holds `<img src=x onerror=…>` runs script
+   * in the view on hover. Remove `.fails` once the kit passes a text node (or escapes the label).
+   */
+  it.fails('the map view never renders data labels as HTML', () => {
+    const html = viewHtml('map');
+    expect(html).toMatch(/typeof t==`string`\)e\.innerHTML=t/); // Leaflet's string sink in the bundle
+    expect(html).not.toMatch(/bindTooltip\(\w+\.label\)/);
   });
 });

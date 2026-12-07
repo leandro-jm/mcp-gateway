@@ -19,6 +19,7 @@ export const db = defineMessages('db', {
     'db.reasonRemovedFromSpec': 'removed from the spec',
     'db.reasonBreakingChange': 'breaking change ({summary})',
     'db.reasonDisabledByOwner': 'disabled by the owner',
+    'db.reasonManualDefinitionChanged': 'manual definition changed',
   },
   'pt-BR': {
     'db.userExists': 'já existe usuário {username}',
@@ -37,6 +38,7 @@ export const db = defineMessages('db', {
     'db.reasonRemovedFromSpec': 'removida da spec',
     'db.reasonBreakingChange': 'mudança breaking ({summary})',
     'db.reasonDisabledByOwner': 'desabilitada pelo owner',
+    'db.reasonManualDefinitionChanged': 'definição manual alterada',
   },
   es: {
     'db.userExists': 'el usuario {username} ya existe',
@@ -55,5 +57,6 @@ export const db = defineMessages('db', {
     'db.reasonRemovedFromSpec': 'eliminada de la spec',
     'db.reasonBreakingChange': 'cambio breaking ({summary})',
     'db.reasonDisabledByOwner': 'deshabilitada por el owner',
+    'db.reasonManualDefinitionChanged': 'definición manual modificada',
   },
 });

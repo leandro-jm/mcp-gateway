@@ -6,7 +6,8 @@
  * Detector ids and categories are Brazilian domain identifiers (persisted in `pii_rules`) and stay as-is.
  */
 
-export type DetectorCategory = 'documento' | 'contato' | 'saude' | 'financeiro' | 'pessoal';
+/** `sensivel`: LGPD sensitive personal data other than health (art. 5, II: race, religion, sexual orientation…). */
+export type DetectorCategory = 'documento' | 'contato' | 'saude' | 'financeiro' | 'pessoal' | 'sensivel';
 
 export interface ValueDetector {
   id: string;
@@ -92,6 +93,12 @@ export function isValidPhoneBr(input: string): boolean {
   return d.length === 11 ? d[2] === '9' : /[2-5]/.test(d[2]!);
 }
 
+/** `192.168.100.41` has the 3.3.3.2 shape of a dotted CPF; an IPv4 address is not one. */
+function looksLikeIpv4(s: string): boolean {
+  const parts = s.split('.');
+  return parts.length === 4 && parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255);
+}
+
 /**
  * Value detectors. Order matters: CPF before PIS (both have 11 digits).
  * Unformatted numbers are only accepted with check-digit validation.
@@ -101,14 +108,23 @@ export const VALUE_DETECTORS: ValueDetector[] = [
   // bounded (RFC 1035): without both, a long run of letters costs quadratic time.
   { id: 'email', category: 'contato', pattern: /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}(?![A-Za-z])/g },
   { id: 'cnpj', category: 'documento', pattern: /(?<![\dA-Za-z])(?:\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{14})(?![\dA-Za-z])/g, validate: isValidCnpj },
-  { id: 'cpf', category: 'documento', pattern: /(?<![\dA-Za-z])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11})(?![\dA-Za-z])/g, validate: isValidCpf },
+  // Also `529 982 247 25`, `529-982-247-25`, `529.982.247.25`: one separator between the first
+  // groups, and not part of a longer run of separated digits.
+  {
+    id: 'cpf',
+    category: 'documento',
+    pattern:
+      /(?<![\dA-Za-z])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11})(?![\dA-Za-z])|(?<![\dA-Za-z]|\d[. -])\d{3}([. -])\d{3}\1\d{3}[. -]\d{2}(?![\dA-Za-z]|[. -]\d)/g,
+    validate: (m) => !looksLikeIpv4(m) && isValidCpf(m),
+  },
   { id: 'pis', category: 'documento', pattern: /(?<![\dA-Za-z])(?:\d{3}\.\d{5}\.\d{2}-\d|\d{11})(?![\dA-Za-z])/g, validate: isValidPis },
   { id: 'cartao', category: 'financeiro', pattern: /(?<![\dA-Za-z])(?:\d{4}[ -]?){3}\d{1,7}(?![\dA-Za-z])/g, validate: luhn },
   { id: 'iban', category: 'financeiro', pattern: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/g, validate: isValidIban },
   {
     id: 'telefone',
     category: 'contato',
-    pattern: /(?<![\dA-Za-z])(?:\+?55[ -]?)?\(?\d{2}\)?[ -]?9?\d{4}[ -]?\d{4}(?![\dA-Za-z])/g,
+    // the mobile 9 may be written apart: `(11) 9 8765-4321`
+    pattern: /(?<![\dA-Za-z])(?:\+?55[ -]?)?\(?\d{2}\)?[ -]?(?:9[ -]?)?\d{4}[ -]?\d{4}(?![\dA-Za-z])/g,
     validate: isValidPhoneBr,
   },
   { id: 'cep', category: 'pessoal', pattern: /(?<![\dA-Za-z-])\d{5}-\d{3}(?![\dA-Za-z-])/g },
@@ -133,38 +149,88 @@ export const FIELD_DETECTORS: FieldDetector[] = [
   { id: 'pis', category: 'documento', synonyms: ['pis', 'nis', 'pasep', 'pis_pasep', 'nit'] },
   { id: 'rg', category: 'documento', synonyms: ['rg', 'identidade', 'registro_geral'] },
   { id: 'cnh', category: 'documento', synonyms: ['cnh', 'carteira_motorista', 'habilitacao'] },
+  { id: 'passaporte', category: 'documento', synonyms: ['passaporte', 'passport'] },
+  { id: 'titulo_eleitor', category: 'documento', synonyms: ['titulo_eleitor', 'titulo_eleitoral', 'voter_id'] },
+  { id: 'ctps', category: 'documento', synonyms: ['ctps', 'carteira_trabalho'] },
+  { id: 'ssn', category: 'documento', synonyms: ['ssn', 'social_security_number'] },
   { id: 'email', category: 'contato', synonyms: ['email', 'e_mail', 'mail'] },
   { id: 'telefone', category: 'contato', synonyms: ['telefone', 'celular', 'fone', 'phone', 'mobile', 'whatsapp'] },
-  { id: 'data_nascimento', category: 'pessoal', synonyms: ['data_nascimento', 'nascimento', 'dt_nascimento', 'dt_nasc', 'birth_date', 'birthdate', 'dob'] },
+  {
+    id: 'data_nascimento',
+    category: 'pessoal',
+    synonyms: ['data_nascimento', 'nascimento', 'dt_nascimento', 'dt_nasc', 'data_nasc', 'birth_date', 'birthdate', 'date_of_birth', 'birthday', 'dob'],
+  },
   { id: 'endereco', category: 'pessoal', synonyms: ['endereco', 'address', 'logradouro'] },
   { id: 'cep', category: 'pessoal', synonyms: ['cep', 'zip', 'zipcode', 'postal_code'] },
   { id: 'salario', category: 'financeiro', synonyms: ['salario', 'remuneracao', 'vencimento', 'vencimentos', 'salary', 'wage', 'proventos'] },
   { id: 'conta', category: 'financeiro', synonyms: ['conta', 'conta_bancaria', 'conta_corrente', 'account_number', 'bank_account'] },
   { id: 'agencia', category: 'financeiro', synonyms: ['agencia', 'branch_number'] },
   { id: 'cartao', category: 'financeiro', synonyms: ['cartao', 'numero_cartao', 'card_number'] },
-  { id: 'cid', category: 'saude', synonyms: ['cid', 'cid10', 'cid_10', 'diagnostico'] },
+  { id: 'pix', category: 'financeiro', synonyms: ['pix', 'chave_pix', 'pix_key'] },
+  { id: 'cid', category: 'saude', synonyms: ['cid', 'cid_10', 'diagnostico', 'diagnosis'] },
   { id: 'atestado', category: 'saude', synonyms: ['atestado', 'atestado_medico', 'laudo'] },
+  {
+    id: 'condicao_saude',
+    category: 'saude',
+    synonyms: ['doenca', 'doencas', 'deficiencia', 'condicao_medica', 'medical_condition', 'health_condition', 'disability'],
+  },
+  {
+    id: 'dado_sensivel',
+    category: 'sensivel',
+    synonyms: [
+      'raca',
+      'cor_raca',
+      'etnia',
+      'race',
+      'ethnicity',
+      'religiao',
+      'religion',
+      'crenca_religiosa',
+      'orientacao_sexual',
+      'sexual_orientation',
+      'opiniao_politica',
+      'political_opinion',
+      'filiacao_sindical',
+    ],
+  },
 ];
 
-/** `salarioBase`, `Data-Nascimento` → unaccented snake_case tokens. */
+/**
+ * `salarioBase`, `CPFNumber`, `email1`, `Data-Nascimento` → unaccented snake_case tokens.
+ * Splits lower→Upper, acronym→Word (`CPF|Number`) and letter↔digit boundaries. Every pattern
+ * looks at a fixed window, so normalization stays linear in the length of the name.
+ */
 export function normalizeFieldName(name: string): string {
   return name
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/([a-z0-9])(?=[A-Z])/g, '$1_')
+    .replace(/([A-Z])(?=[A-Z][a-z])/g, '$1_')
+    .replace(/([A-Za-z])(?=[0-9])/g, '$1_')
+    .replace(/([0-9])(?=[A-Za-z])/g, '$1_')
     .replace(/[^a-zA-Z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .toLowerCase();
 }
 
 /**
+ * Synonyms this long may also match as the start of a token: glued words with no case to split
+ * on (`SALARIOBASE`, `telefonecelular`). Shorter ones would be prefixes of ordinary words
+ * (`conta` → `contato`, `phone` → `phonetic`, `cid` → `cidade`).
+ */
+const MIN_PREFIX_SYNONYM = 6;
+
+/**
  * Detects by field name. Matches if the normalized name is the synonym or
  * contains the synonym as a token sequence (`salario_base`, `cpf_titular`).
- * Does not match loose substrings (`contato` is not `conta`).
+ * Does not match loose substrings (`contato` is not `conta`); a long single-word
+ * synonym may start a glued token (`salariobase`).
  */
 export function detectFieldName(name: string, detectors: FieldDetector[] = FIELD_DETECTORS): FieldDetector | undefined {
   const norm = `_${normalizeFieldName(name)}_`;
-  return detectors.find((d) => d.synonyms.some((s) => norm.includes(`_${s}_`)));
+  return detectors.find((d) =>
+    d.synonyms.some((s) => norm.includes(`_${s}_`) || (s.length >= MIN_PREFIX_SYNONYM && !s.includes('_') && norm.includes(`_${s}`))),
+  );
 }
 
 /** Merges extra synonyms (tenant settings) into the default detectors. */

@@ -33,6 +33,31 @@ curl -X POST ${base}/marcacoes -H 'Content-Type: application/json' --data-raw '{
     await up?.close();
   });
 
+  it('a large YAML spec is parsed off the event loop (security review 2026-12)', async () => {
+    // YAML parsing is superlinear (~2 s for 1 MB, ~9 s for 2 MB): in-process it froze every tenant
+    const parts = ['openapi: 3.0.0\ninfo: { title: big, version: "1" }\npaths:\n'];
+    for (let i = 0, n = 0; n < 1024 * 1024; i++) {
+      const line = `  /p${i}:\n    get: {operationId: o${i}, summary: x}\n`;
+      parts.push(line);
+      n += line.length;
+    }
+    let maxGap = 0;
+    let last = performance.now();
+    const ticker = setInterval(() => {
+      const now = performance.now();
+      maxGap = Math.max(maxGap, now - last);
+      last = now;
+    }, 20);
+    try {
+      const r = await call('POST', '/sources/import/preview', { input: { kind: 'text', text: parts.join('') } });
+      expect(r.statusCode).toBeLessThan(500);
+    } finally {
+      clearInterval(ticker);
+      maxGap = Math.max(maxGap, performance.now() - last); // a blocked loop never ran the ticker
+    }
+    expect(maxGap).toBeLessThan(1000);
+  });
+
   it('preview converts cURL without saving anything', async () => {
     const r = await call('POST', '/sources/import/preview', { input: { kind: 'text', text: curl(up.url) } });
     expect(r.statusCode, r.body).toBe(200);

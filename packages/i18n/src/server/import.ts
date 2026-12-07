@@ -5,6 +5,7 @@ export const importer = defineMessages('import', {
   en: {
     'import.unknownFormat': 'unrecognized format: expected an OpenAPI spec (JSON/YAML), a cURL command, a Postman collection or a HAR file',
     'import.invalidJson': 'content is not valid JSON/YAML: {error}',
+    'import.yamlTooSlow': 'the YAML document took longer than {seconds} s to parse; send it as JSON',
     'import.postmanV1Unsupported': 'Postman collection v1 is not supported; export it as Collection v2.1',
     'import.curlParse': 'could not parse the cURL command: {error}',
     'import.curlNoUrl': 'cURL command without a URL',
@@ -29,6 +30,7 @@ export const importer = defineMessages('import', {
   'pt-BR': {
     'import.unknownFormat': 'formato não reconhecido: esperado uma spec OpenAPI (JSON/YAML), um comando cURL, uma coleção Postman ou um arquivo HAR',
     'import.invalidJson': 'o conteúdo não é JSON/YAML válido: {error}',
+    'import.yamlTooSlow': 'o documento YAML levou mais de {seconds} s para ser lido; envie-o como JSON',
     'import.postmanV1Unsupported': 'coleção Postman v1 não é suportada; exporte como Collection v2.1',
     'import.curlParse': 'não foi possível interpretar o comando cURL: {error}',
     'import.curlNoUrl': 'comando cURL sem URL',
@@ -53,6 +55,7 @@ export const importer = defineMessages('import', {
   es: {
     'import.unknownFormat': 'formato no reconocido: se esperaba una spec OpenAPI (JSON/YAML), un comando cURL, una colección Postman o un archivo HAR',
     'import.invalidJson': 'el contenido no es JSON/YAML válido: {error}',
+    'import.yamlTooSlow': 'el documento YAML tardó más de {seconds} s en leerse; envíelo como JSON',
     'import.postmanV1Unsupported': 'la colección Postman v1 no es compatible; expórtela como Collection v2.1',
     'import.curlParse': 'no se pudo interpretar el comando cURL: {error}',
     'import.curlNoUrl': 'comando cURL sin URL',

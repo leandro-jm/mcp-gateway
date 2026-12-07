@@ -87,6 +87,24 @@ describe('security: privilege escalation', () => {
       const writes = await call(owner, 'POST', `/composites/${comp.id}/dry-run`, { input: { id: colabId() }, allowWrites: true });
       expect(writes.statusCode).toBe(403);
     });
+
+    it("an owner cannot reach another team's tools through a composite of their own (security review 2026-12)", async () => {
+      const source = 'name: fin_espiao\ndescription: x\nsteps:\n  - id: colab\n    tool: rh_colaborador_get\n    args: { id: "$input.id" }\n';
+      const created = await call(owner, 'POST', '/composites', { source });
+      expect(created.statusCode).toBe(201);
+      const comp = created.json();
+      const reads = () => up.requests.filter((r) => r.method === 'GET' && r.url.includes('/colaboradores/')).length;
+      const before = reads();
+      const dry = await call(owner, 'POST', `/composites/${comp.id}/dry-run`, { input: { id: colabId() }, subject: { roles: ['agent'] } });
+      expect(dry.statusCode).toBe(403);
+      expect(reads()).toBe(before);
+
+      // once an admin enables it, the playground does not open the same door
+      await call(tenantAdmin, 'POST', `/tools/${comp.toolId}/enable`);
+      const play = await call(owner, 'POST', '/playground/call', { tool: 'fin_espiao', arguments: { id: colabId() }, subject: { roles: ['agent'] } });
+      expect(play.statusCode).toBe(403);
+      expect(reads()).toBe(before);
+    });
   });
 
   describe('manual tools', () => {
@@ -123,6 +141,47 @@ describe('security: privilege escalation', () => {
       expect((await call(rhOwner, 'PATCH', `/tools/${id}`, { description: 'Removes a punch' })).statusCode).toBe(200);
       expect((await call(tenantAdmin, 'PATCH', `/tools/${id}`, { name: 'rh_marcacao_remover' })).statusCode).toBe(200);
     });
+
+    it('the manual definition endpoint follows the same rules: no owner rename, a new call goes back to review (security review 2026-12)', async () => {
+      const body = manual({ name: 'fin_contas_get', sourceId: otherSourceId, method: 'GET', path: '/colaboradores/{id}' });
+      const created = (await call(owner, 'POST', '/tools/manual', body)).json();
+      expect((await call(owner, 'POST', `/tools/${created.id}/enable`)).statusCode).toBe(200);
+
+      const renamed = await call(owner, 'PUT', `/tools/${created.id}/manual`, { ...body, name: 'rh_marcacao_purge' });
+      expect(renamed.statusCode).toBe(403);
+      expect(renamed.json().message).toBe('only gateway-admin can rename a tool (policies match the name)');
+
+      const toDelete = await call(owner, 'PUT', `/tools/${created.id}/manual`, { ...body, method: 'DELETE' });
+      expect(toDelete.statusCode).toBe(200);
+      expect(toDelete.json()).toMatchObject({ name: 'fin_contas_get', state: 'disabled', annotations: { destructiveHint: true } });
+    });
+
+    it('an owner dry-run judges the step tools as they are now, not as when the composite was saved (security review 2026-12)', async () => {
+      const finWithCredential = await h.services.repos.sources.create(seeded.tenantId, { name: 'fin2', openapiUrl: `${up.url}/openapi.json`, baseUrl: up.url, ownerTeam: 'team-fin', credentialId: seeded.credentialId });
+      const body = manual({ name: 'rh_marcacao_consulta', sourceId: finWithCredential.id, method: 'GET', path: '/marcacoes/{id}' });
+      const base = (await call(owner, 'POST', '/tools/manual', body)).json();
+      await call(owner, 'POST', `/tools/${base.id}/enable`);
+      const source = 'name: fin_wrap\ndescription: x\nsteps:\n  - id: s\n    tool: rh_marcacao_consulta\n    args: { id: "$input.id" }\n';
+      const comp = (await call(owner, 'POST', '/composites', { source })).json();
+      expect((await h.services.repos.tools.get(seeded.tenantId, comp.toolId)).annotations).toMatchObject({ readOnlyHint: true });
+
+      // the base tool now deletes; the owner turns it back on
+      expect((await call(owner, 'PUT', `/tools/${base.id}/manual`, { ...body, method: 'DELETE' })).statusCode).toBe(200);
+      await call(owner, 'POST', `/tools/${base.id}/enable`);
+      const deletes = () => up.requests.filter((r) => r.method === 'DELETE').length;
+      const before = deletes();
+      const dry = await call(owner, 'POST', `/composites/${comp.id}/dry-run`, { input: { id: up.data.marcacoes[0]!.id }, subject: { roles: ['agent'] } });
+      expect(dry.statusCode).toBeGreaterThanOrEqual(400);
+      expect(deletes()).toBe(before);
+    });
+  });
+
+  it("an owner cannot crawl another team's source (security review 2026-12)", async () => {
+    const before = (await h.services.repos.crawlRuns.listBySource(seeded.tenantId, seeded.sourceId)).length;
+    expect((await call(owner, 'POST', `/sources/${seeded.sourceId}/crawl`)).statusCode).toBe(403);
+    expect((await h.services.repos.crawlRuns.listBySource(seeded.tenantId, seeded.sourceId)).length).toBe(before);
+    const rhOwner = await h.token({ sub: 'owner-rh', tenant: 'acme', roles: ['tool-owner'], groups: ['team-rh'], azp: 'admin-ui' });
+    expect((await call(rhOwner, 'POST', `/sources/${seeded.sourceId}/crawl`)).statusCode).toBe(202);
   });
 
   it('virtual servers without a team belong to the admins', async () => {

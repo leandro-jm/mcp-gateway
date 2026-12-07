@@ -49,6 +49,28 @@ describe('value detectors', () => {
     expect(ids('CEP 01310-100')).toEqual([['cep', '01310-100']]);
   });
 
+  it('phones with a split mobile 9 and CPFs with spaces, dashes or dots', () => {
+    expect(ids('ligar (11) 9 8765-4321')).toEqual([['telefone', '(11) 9 8765-4321']]);
+    expect(ids('ligar 11 9 8765 4321')).toEqual([['telefone', '11 9 8765 4321']]);
+    expect(ids('CPF 529 982 247 25 ok')).toEqual([['cpf', '529 982 247 25']]);
+    expect(ids('CPF 529-982-247-25 ok')).toEqual([['cpf', '529-982-247-25']]);
+    expect(ids('CPF 529.982.247.25 ok')).toEqual([['cpf', '529.982.247.25']]);
+    // still validated: wrong check digits, mixed separators, IPv4 addresses, longer digit runs
+    expect(ids('lista 123 456 789 01')).toEqual([]);
+    expect(ids('x 529.982 247-25')).toEqual([]);
+    expect(ids('host 192.168.100.41 up')).toEqual([]);
+    expect(ids('seq 100 529 982 247 25')).toEqual([]);
+    expect(ids('seq 529 982 247 25 100')).toEqual([]);
+  });
+
+  it('separated-digit detectors stay linear on long runs (ReDoS)', () => {
+    for (const evil of ['123 '.repeat(250_000), '123.'.repeat(250_000), '1-'.repeat(500_000), '(11) 9 '.repeat(150_000)]) {
+      const t0 = performance.now();
+      findValueMatches(evil);
+      expect(performance.now() - t0).toBeLessThan(1500);
+    }
+  });
+
   it('e-mail detection stays linear on long runs (ReDoS)', () => {
     expect(ids('a: x@y.com, b: z@w.org.')).toEqual([
       ['email', 'x@y.com'],
@@ -96,8 +118,49 @@ describe('field-name detectors', () => {
     ['cpf_titular', 'cpf'],
   ])('%s → %s', (field, det) => expect(detectFieldName(field)?.id).toBe(det));
 
-  it.each(['contato', 'nome', 'cargo', 'matricula', 'escala_id', 'cidade', 'cidadania', 'decidir'])('%s is not PII by name', (f) =>
-    expect(detectFieldName(f)).toBeUndefined(),
+  it.each([
+    // acronym runs glued to a capitalized word
+    ['CPFNumber', 'cpf'],
+    ['CPFTitular', 'cpf'],
+    ['RGNumero', 'rg'],
+    // letter/digit boundaries
+    ['cpf1', 'cpf'],
+    ['email1', 'email'],
+    ['telefone2', 'telefone'],
+    ['salario13', 'salario'],
+    ['endereco2', 'endereco'],
+    ['cid10', 'cid'],
+    // all-caps words glued together: known long tokens as a prefix
+    ['SALARIOBASE', 'salario'],
+    ['ENDERECOCOMPLETO', 'endereco'],
+    ['telefonecelular', 'telefone'],
+    // birth date
+    ['dataNasc', 'data_nascimento'],
+    ['dateOfBirth', 'data_nascimento'],
+    ['birthday', 'data_nascimento'],
+    // LGPD sensitive personal data
+    ['raca', 'dado_sensivel'],
+    ['etnia', 'dado_sensivel'],
+    ['religiao', 'dado_sensivel'],
+    ['orientacaoSexual', 'dado_sensivel'],
+    ['deficiencia', 'condicao_saude'],
+    ['doenca', 'condicao_saude'],
+    ['medicalCondition', 'condicao_saude'],
+    ['diagnosis', 'cid'],
+    // documents
+    ['passport', 'passaporte'],
+    ['passaporte', 'passaporte'],
+    ['tituloEleitor', 'titulo_eleitor'],
+    ['ctps', 'ctps'],
+    ['ssn', 'ssn'],
+    // Pix
+    ['pix', 'pix'],
+    ['chavePix', 'pix'],
+  ])('%s → %s (normalization gaps and synonyms)', (field, det) => expect(detectFieldName(field)?.id).toBe(det));
+
+  it.each(['contato', 'nome', 'cargo', 'matricula', 'escala_id', 'cidade', 'cidadania', 'decidir', 'contagem', 'contabil', 'phonetic', 'mailing', 'pixel', 'racao', 'v2', 'id1'])(
+    '%s is not PII by name',
+    (f) => expect(detectFieldName(f)).toBeUndefined(),
   );
 
   it('configurable synonyms', () => {

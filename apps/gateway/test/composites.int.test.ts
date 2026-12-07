@@ -178,6 +178,58 @@ steps:
     expect((await agent.listTools()).tools.map((t) => t.name)).not.toContain('rh_desfazer_marcacao');
   });
 
+  it("the base tool's own PII rules and projection still hold inside a composite (security review 2026-12)", async () => {
+    const colabTool = seeded.tools.rh_colaborador_get!;
+    const rule = await h.services.repos.piiRules.create(seeded.tenantId, { scope: 'tool', scopeRef: colabTool, detector: 'field', fieldSelector: '$.cargo', strategy: 'drop' });
+    await h.services.repos.projections.upsert(seeded.tenantId, colabTool, { exclude: ['$.unidade_id'] });
+    const source = 'name: rh_colab_inteiro\ndescription: x\ninput: { type: object, properties: { id: { type: string } } }\nsteps:\n  - id: colab\n    tool: rh_colaborador_get\n    args: { id: "$input.id" }\noutput: "{ \\"pessoa\\": $steps.colab, \\"chave\\": $steps.colab.id }"\n';
+    const comp = (await call('POST', '/composites', { source })).json();
+    await call('POST', `/tools/${comp.toolId}/enable`, undefined, admin);
+    await h.services.registry.invalidate(seeded.tenantId);
+    const colab = up.data.colaboradores[1]!;
+    try {
+      const direct = await agent.callTool({ name: 'rh_colaborador_get', arguments: { id: colab.id } });
+      expect(direct.structuredContent).not.toHaveProperty('cargo');
+      expect(direct.structuredContent).not.toHaveProperty('unidade_id');
+
+      const r = await agent.callTool({ name: 'rh_colab_inteiro', arguments: { id: colab.id } });
+      expect(r.isError).toBeFalsy();
+      const out = JSON.parse((r.content as Array<{ text: string }>)[0]!.text);
+      expect(out.chave).toBe(colab.id); // chaining still sees the raw step value
+      expect(out.pessoa).not.toHaveProperty('cargo');
+      expect(out.pessoa).not.toHaveProperty('unidade_id');
+
+      // the owner's dry-run shows the step values under the same rules
+      const dry = (await call('POST', `/composites/${comp.id}/dry-run`, { input: { id: colab.id }, subject: { roles: ['agent'] } })).json();
+      expect(dry.steps.colab.value).not.toHaveProperty('cargo');
+      expect(dry.steps.colab.value).not.toHaveProperty('unidade_id');
+    } finally {
+      await h.services.repos.piiRules.delete(seeded.tenantId, rule.id);
+      await h.services.repos.projections.delete(seeded.tenantId, colabTool);
+      await call('POST', `/tools/${comp.toolId}/disable`, undefined, admin);
+      await h.services.registry.invalidate(seeded.tenantId);
+    }
+  });
+
+  it('a failing output expression never carries upstream values into logs or the result (security review 2026-12)', async () => {
+    const source = 'name: rh_nome_numero\ndescription: x\ninput: { type: object, properties: { id: { type: string } } }\nsteps:\n  - id: colab\n    tool: rh_colaborador_get\n    args: { id: "$input.id" }\noutput: "{ \\"n\\": $number($steps.colab.nome) }"\n';
+    const comp = (await call('POST', '/composites', { source })).json();
+    await call('POST', `/tools/${comp.toolId}/enable`, undefined, admin);
+    await h.services.registry.invalidate(seeded.tenantId);
+    const colab = up.data.colaboradores[3]!;
+    try {
+      const r = await agent.callTool({ name: 'rh_nome_numero', arguments: { id: colab.id } });
+      expect(r.isError).toBe(true);
+      expect(JSON.stringify(r)).not.toContain(colab.nome);
+      const dry = await call('POST', `/composites/${comp.id}/dry-run`, { input: { id: colab.id }, subject: { roles: ['agent'] } });
+      expect(dry.body).not.toContain(colab.nome);
+      expect(h.logs.join('')).not.toContain(colab.nome);
+    } finally {
+      await call('POST', `/tools/${comp.toolId}/disable`, undefined, admin);
+      await h.services.registry.invalidate(seeded.tenantId);
+    }
+  });
+
   it('dry-run: raw only for gateway-admin; writes require allowWrites', async () => {
     const colab = up.data.colaboradores[2]!;
     const agentSubject = { roles: ['agent'], sub: 'simulated' };

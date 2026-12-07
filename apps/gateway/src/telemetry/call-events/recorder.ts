@@ -13,12 +13,24 @@ import {
 } from '@mcp-gateway/call-analytics';
 import { Forbidden, isGatewayError, RateLimited, ToolDisabled, ToolNotFound, UpstreamError, ValidationError } from '@mcp-gateway/core';
 import type { Decision } from '@mcp-gateway/policy';
+import { findValueMatches } from '@mcp-gateway/redaction';
 import type { CallContext } from '../../proxy/executor';
 import { CircuitOpen } from '../../proxy/guards';
 import { errorPayload, type ToolResult } from '../../proxy/result';
 import { NetworkError, ResponseTooLarge, UpstreamTimeout } from '../../proxy/rest-adapter';
 import type { SnapshotTool } from '../../registry/snapshot';
 import type { SubjectRef } from './sink';
+
+const TOOL_NAME_SHAPE = /^[A-Za-z0-9_./-]{1,128}$/;
+
+/**
+ * The tool name the agent asked for, as analytics and traces keep it before the tool resolves:
+ * the agent can type anything there (a CPF, an e-mail), so a name that is not tool-shaped or
+ * carries a detectable personal value is replaced (security review 2026-12).
+ */
+export function requestedToolName(name: string): string {
+  return TOOL_NAME_SHAPE.test(name) && !findValueMatches(name).length ? name : '(invalid name)';
+}
 
 export interface ClassifiedError {
   code: string;
@@ -113,7 +125,7 @@ export class CallRecorder {
       jsonrpcId: id?.jsonrpcId ?? null,
       protocolVersion: id?.protocolVersion ?? null,
       inboundParentSpanId: ctx.inboundTrace?.parentSpanId ?? null,
-      toolName: init.toolName,
+      toolName: requestedToolName(init.toolName),
       toolKind: init.toolKind ?? null,
       viaOmni: endpoint === 'omni' || endpoint === 'server_omni',
       decision: 'allow',

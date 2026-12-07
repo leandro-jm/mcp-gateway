@@ -148,6 +148,22 @@ describe('generative UI on tool results (F18, ADR-022)', () => {
     }
   });
 
+  it('a token confirms only the arguments it was issued for (security review 2026-12)', async () => {
+    const ui = await modernMcpClient(base, token, '/mcp', UI);
+    const [shown, other] = [up.data.marcacoes[2]!.id, up.data.marcacoes[3]!.id];
+    const deletes = () => up.requests.filter((r) => r.method === 'DELETE').length;
+    try {
+      const first = await ui.callTool({ name: 'rh_marcacao_delete', arguments: { id: shown } });
+      const tok = (first._meta?.[META_KEYS.views] as { confirmToken: string }).confirmToken;
+      const before = deletes();
+      const swapped = await ui.callTool({ name: 'rh_marcacao_delete', arguments: { id: other }, _meta: { [META_KEYS.confirm]: tok } });
+      expect((swapped._meta?.[META_KEYS.views] as { phase: string }).phase).toBe('input');
+      expect(deletes()).toBe(before);
+    } finally {
+      await ui.close();
+    }
+  });
+
   it('a token issued to one subject does not confirm for another', async () => {
     const ui = await modernMcpClient(base, token, '/mcp', UI);
     const other = await modernMcpClient(base, await h.token({ sub: 'user-2', tenant: 'acme' }), '/mcp', UI);
@@ -205,6 +221,12 @@ describe('generative UI on tool results (F18, ADR-022)', () => {
     expect(theme.json().details.issues).toEqual([{ code: 'low_contrast', path: '$.accent.light' }]);
     const tiles = await h.app.inject({ method: 'PUT', url: '/admin/v1/settings/theme', headers: auth, payload: { tokens: {}, tileUrl: 'javascript:alert(1)//{z}{x}{y}' } });
     expect(tiles.statusCode).toBe(400);
+    // the map view renders the attribution as HTML (Leaflet): only plain text is accepted
+    for (const tileAttribution of ['<img src=x onerror=alert(1)>', '&lt;script&gt;', '© OSM <a href="https://evil.example">x</a>']) {
+      const attr = await h.app.inject({ method: 'PUT', url: '/admin/v1/settings/theme', headers: auth, payload: { tokens: {}, tileAttribution } });
+      expect(attr.statusCode).toBe(400);
+      expect(attr.json().message).toBe('tile_attribution must be plain text: <, > and & are not allowed');
+    }
   });
 
   it('views are tenant-scoped', async () => {

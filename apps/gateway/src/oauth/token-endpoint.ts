@@ -13,6 +13,7 @@ import {
   clientInAllowlist,
   coversScopes,
   formatScope,
+  grantableScopes,
   OAUTH_PATHS,
   oauthErrorBody,
   OAuthProtocolError,
@@ -111,8 +112,16 @@ export async function tokenRoutes(app: FastifyInstance, services: Services): Pro
     };
   }
 
-  /** Issues the access token, and a refresh token when the grant has `offline_access`. */
-  async function issueTokens(found: GrantWithClient, ttl: { accessMinutes: number; refreshDays: number }, rotatedRefresh?: string) {
+  /**
+   * Issues the access token, and a refresh token when the grant has `offline_access`. `scopes` is the
+   * narrower scope asked for on refresh (RFC 6749 §6); the grant, and so the refresh token, keeps all.
+   */
+  async function issueTokens(
+    found: GrantWithClient,
+    ttl: { accessMinutes: number; refreshDays: number },
+    rotatedRefresh?: string,
+    scopes: readonly string[] = found.grant.scopes,
+  ) {
     const { grant, client } = found;
     services.metrics.oauthTokens.inc({ grant_type: rotatedRefresh ? 'refresh_token' : 'authorization_code' });
     const access = generateApiToken();
@@ -135,7 +144,7 @@ export async function tokenRoutes(app: FastifyInstance, services: Services): Pro
       access_token: access.token,
       token_type: 'Bearer',
       expires_in: ttl.accessMinutes * 60,
-      scope: formatScope(grant.scopes),
+      scope: formatScope(scopes),
       ...(refreshToken ? { refresh_token: refreshToken } : {}),
     };
   }
@@ -182,7 +191,9 @@ export async function tokenRoutes(app: FastifyInstance, services: Services): Pro
         throw new OAuthProtocolError('invalid_grant', 'refresh_token_reused');
       }
       if (rotated.status === 'invalid') throw new OAuthProtocolError('invalid_grant', 'invalid_refresh_token');
-      return noStore(reply).send(await issueTokens(rotated.value, ttl, next.token));
+      // `mcp` is always kept: it is the scope of the resource itself
+      const scopes = request.scopes ? grantableScopes(request.scopes) : undefined;
+      return noStore(reply).send(await issueTokens(rotated.value, ttl, next.token, scopes));
     }),
   );
 

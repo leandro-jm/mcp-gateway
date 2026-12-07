@@ -5,6 +5,7 @@ import {
   isValidCnpj,
   isValidCpf,
   isValidPis,
+  luhn,
   VALUE_DETECTORS,
   type DetectorCategory,
   type FieldDetector,
@@ -68,9 +69,10 @@ const CATEGORY_DEFAULT: Record<DetectorCategory, Strategy> = {
   pessoal: 'mask',
   financeiro: 'mask',
   saude: 'drop',
+  sensivel: 'drop',
 };
 
-/** Tenant default policy (PLAN F5.3): mask for documents, drop for health and salary. */
+/** Tenant default policy (PLAN F5.3): mask for documents, drop for health, other LGPD sensitive data and salary. */
 export function defaultStrategy(detector: string, category: DetectorCategory | undefined): Strategy {
   if (detector === 'salario') return 'drop';
   return category ? CATEGORY_DEFAULT[category] : 'mask';
@@ -93,10 +95,49 @@ export function applicableRules(rules: PiiRule[], opts: Pick<RedactOptions, 'dir
 
 const DROP = Symbol('drop');
 
+/**
+ * JSON carried as a string (a body served as text/plain, a document in a string field) is parsed
+ * and redacted with the field-name rules too. Bounds: the string size (the tenant response limit
+ * tops out at 64 MiB), how many string-encoded levels are followed, and the structural nesting
+ * (checked before parsing, so the recursive walk cannot overflow the stack).
+ */
+const MAX_JSON_STRING_LENGTH = 64 * 1024 * 1024;
+const MAX_JSON_STRING_LEVELS = 4;
+const MAX_JSON_STRING_NESTING = 128;
+
+const isWs = (c: number) => c === 0x20 || c === 0x0a || c === 0x0d || c === 0x09;
+
+/** `{…}` or `[…]` (ignoring surrounding whitespace) nested at most `max` levels; linear scan. */
+function looksLikeJsonContainer(s: string, max: number): boolean {
+  let a = 0;
+  let b = s.length - 1;
+  while (a <= b && isWs(s.charCodeAt(a))) a += 1;
+  while (b >= a && isWs(s.charCodeAt(b))) b -= 1;
+  const first = s[a];
+  const last = s[b];
+  if (!((first === '{' && last === '}') || (first === '[' && last === ']'))) return false;
+  let depth = 0;
+  let inString = false;
+  for (let i = a; i <= b; i++) {
+    const c = s.charCodeAt(i);
+    if (inString) {
+      if (c === 0x5c) i += 1;
+      else if (c === 0x22) inString = false;
+    } else if (c === 0x22) inString = true;
+    else if (c === 0x7b || c === 0x5b) {
+      depth += 1;
+      if (depth > max) return false;
+    } else if (c === 0x7d || c === 0x5d) depth -= 1;
+  }
+  return true;
+}
+
 const removedText = (locale?: Locale) => translate(msg('redaction.removed'), locale);
 
 class Redactor {
   count = 0;
+  /** How many string-encoded JSON levels the current walk is inside. */
+  private jsonLevels = 0;
   byDetector: Record<string, number> = {};
   tokens = new Map<string, TokenRecord>();
   readonly collector: FingerprintCollector | undefined;
@@ -162,7 +203,11 @@ class Redactor {
     return out + s.slice(last);
   }
 
-  /** Plain numbers with 11/14 valid digits (CPF/CNPJ/PIS stored as numbers, leading zeros lost). */
+  /**
+   * Plain numbers with 11/14 valid digits (CPF/CNPJ/PIS stored as numbers, leading zeros lost) and
+   * card numbers (15–19 digits, Luhn). Cards must start with a network digit (2–6), which leaves out
+   * epoch timestamps in ms/µs/ns (they start with 1 and pass Luhn one time in ten).
+   */
   private scanNumber(n: number, path: PathSeg[]): unknown | typeof DROP {
     if (!Number.isInteger(n)) return n;
     const s = String(n);
@@ -174,13 +219,39 @@ class Redactor {
           ? 'cpf'
           : s.length >= 9 && s.length <= 11 && isValidPis(padded11)
             ? 'pis'
-            : undefined;
+            : Number.isSafeInteger(n) && s.length >= 15 && /^[2-6]/.test(s) && luhn(s)
+              ? 'cartao'
+              : undefined;
     if (!detector) return n;
-    return this.transform(detector, this.strategyFor(detector, path), detector === 'cnpj' ? s : padded11);
+    return this.transform(detector, this.strategyFor(detector, path), detector === 'cnpj' || detector === 'cartao' ? s : padded11);
+  }
+
+  /**
+   * A string holding a JSON object/array is redacted as structure and re-serialized. When nothing
+   * in the structure is PII the original text is value-scanned as before (keeps its formatting
+   * and catches what parsing loses, e.g. card numbers beyond 2^53).
+   */
+  private scanJsonString(s: string, path: PathSeg[]): string | typeof DROP | undefined {
+    if (this.jsonLevels >= MAX_JSON_STRING_LEVELS || s.length > MAX_JSON_STRING_LENGTH) return undefined;
+    if (!looksLikeJsonContainer(s, MAX_JSON_STRING_NESTING)) return undefined;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(s);
+    } catch {
+      return undefined;
+    }
+    const before = this.count;
+    this.jsonLevels += 1;
+    try {
+      const out = this.walk(parsed, path);
+      return this.count === before ? this.scanString(s, path) : JSON.stringify(out === DROP ? null : out);
+    } finally {
+      this.jsonLevels -= 1;
+    }
   }
 
   walk(value: unknown, path: PathSeg[]): unknown | typeof DROP {
-    if (typeof value === 'string') return this.scanString(value, path);
+    if (typeof value === 'string') return this.scanJsonString(value, path) ?? this.scanString(value, path);
     if (typeof value === 'number') return this.scanNumber(value, path);
     if (Array.isArray(value)) {
       const out: unknown[] = [];
@@ -192,7 +263,8 @@ class Redactor {
     }
     if (value && typeof value === 'object') {
       const out: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(value)) {
+      for (const [rawKey, v] of Object.entries(value)) {
+        const k = this.redactKey(rawKey, path, out);
         const p = [...path, k];
         const r = this.field(k, v, p);
         if (r !== DROP) out[k] = r;
@@ -200,6 +272,21 @@ class Redactor {
       return out;
     }
     return value;
+  }
+
+  /**
+   * Object keys can carry PII too (`{"byCpf": {"52998224725": …}}`): they go through the value
+   * detectors and the strategy of the enclosing path. A key that is entirely dropped becomes the
+   * placeholder text, so the entry (and what it holds) survives. Redacted keys can collide
+   * (two CPFs with the same middle digits): later ones get `#2`, `#3`… in input order.
+   */
+  private redactKey(key: string, path: PathSeg[], out: Record<string, unknown>): string {
+    const scanned = this.scanString(key, path);
+    const k = scanned === DROP ? removedText(this.opts.locale) : scanned;
+    if (!Object.hasOwn(out, k)) return k;
+    let n = 2;
+    while (Object.hasOwn(out, `${k}#${n}`)) n += 1;
+    return `${k}#${n}`;
   }
 
   private field(key: string, value: unknown, path: PathSeg[]): unknown | typeof DROP {
@@ -210,7 +297,7 @@ class Redactor {
     if (det) {
       const isContainer = typeof value === 'object';
       // An `email` field whose value does not look like an e-mail etc. is still handled by name.
-      if (!isContainer || det.category === 'saude' || det.id === 'endereco' || det.id === 'salario') {
+      if (!isContainer || det.category === 'saude' || det.category === 'sensivel' || det.id === 'endereco' || det.id === 'salario') {
         return this.transform(det.id, this.strategyFor(det.id, path), value);
       }
       // `{"rg": ["…"]}`, `{"cnh": {"numero": "…"}}`: the name covers everything inside it
@@ -229,7 +316,8 @@ class Redactor {
     }
     if (value && typeof value === 'object') {
       const out: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(value)) {
+      for (const [rawKey, v] of Object.entries(value)) {
+        const k = this.redactKey(rawKey, path, out);
         const p = [...path, k];
         const r = detectFieldName(k, this.fieldDetectors) ? this.field(k, v, p) : this.byName(detector, v, p);
         if (r !== DROP) out[k] = r;

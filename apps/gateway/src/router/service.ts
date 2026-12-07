@@ -286,6 +286,8 @@ export class ToolRouter {
     const resolve = (outcome: GateOutcome, decision: RouterDecision): GateResult => {
       const d = { ...decision, ms: elapsed(t0) };
       if (outcome === 'allow') return { outcome, effective: 'allow', decision: d };
+      // a plan-view confirmation of these arguments (ADR-022) is the confirmation a `confirm` outcome asks for
+      if (outcome === 'confirm' && ctx.ui?.confirmed) return { outcome, effective: 'allow', decision: { ...d, decision: 'allow', reason: 'human_confirmed' } };
       if (outcome === 'deny') return { outcome, effective: 'deny', message: 'router.gateDenied', decision: d };
       return g.onConfirmWithoutUi === 'allow'
         ? { outcome, effective: 'allow', decision: d }
@@ -294,8 +296,6 @@ export class ToolRouter {
     const fallback = (reason: RouterReason, extra: Partial<RouterDecision> = {}) =>
       resolve(g.onError, { plugin: ROUTER_PLUGIN, point: 'gate', decision: g.onError, reason, ...extra });
 
-    // a human already confirmed this exact call through the plan view (ADR-022)
-    if (ctx.ui?.confirmed) return resolve('allow', { plugin: ROUTER_PLUGIN, point: 'gate', decision: 'allow', reason: 'human_confirmed' });
     const provider = await this.client(ctx);
     if (!provider) return fallback('disabled');
     const who = { provider: provider.id, model: provider.model };

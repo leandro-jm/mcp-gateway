@@ -1,3 +1,4 @@
+import { canonicalJson } from '@mcp-gateway/call-analytics';
 import { Forbidden, NotFound, ValidationError } from '@mcp-gateway/core';
 import type { Source } from '@mcp-gateway/db';
 import { buildManualTool, ManualToolError, type ManualToolSpec } from '@mcp-gateway/openapi-toolgen';
@@ -94,9 +95,17 @@ export const manualToolRoutes: FastifyPluginAsyncZod<{ services: Services }> = a
       const current = await tools.get(tenantId, req.params.id);
       if (current.kind !== 'manual') throw new NotFound('manualTool', req.params.id);
       if (!canManageTool(principal, current) && !isAdmin(principal)) throw new NotFound('manualTool', req.params.id);
+      // Policies match the name: renaming would let an owner aim at another rule's pattern (as in PATCH /tools/:id).
+      if (req.body.name !== current.name && !isAdmin(principal)) throw new Forbidden(msg('admin.renameAdminOnly'));
       const source = await sources.get(tenantId, req.body.sourceId);
       assertCanUseSource(principal, source);
       const b = build(req.body, isAdmin(principal));
+      // A new name, call or effect is a new tool for policies and composites (ADR-003 T10): back to review.
+      const changed =
+        req.body.name !== current.name ||
+        source.id !== current.sourceId ||
+        canonicalJson(b.operationRef) !== canonicalJson(current.operationRef) ||
+        canonicalJson(b.annotations) !== canonicalJson(current.annotations);
       const updated = await tools.update(
         tenantId,
         current.id,
@@ -113,7 +122,19 @@ export const manualToolRoutes: FastifyPluginAsyncZod<{ services: Services }> = a
         },
         { diff: { summary: 'manual definition updated', by: principal.sub } },
       );
-      return toolDto(updated);
+      if (!changed) return toolDto(updated);
+      const reviewed = updated.state === 'enabled' ? await tools.setState(tenantId, updated.id, 'enabled', 'disabled') : updated;
+      await services.repos.composites.invalidateDependents(tenantId, [{ id: current.id, name: toolDto(current).name, reason: msg('db.reasonManualDefinitionChanged') }]);
+      await audit.record(tenantId, {
+        action: 'tool.update_manual',
+        subject: principal.sub,
+        clientId: principal.clientId,
+        toolId: current.id,
+        toolName: toolDto(reviewed).name,
+        decision: 'applied',
+        details: { from: current.state, to: reviewed.state },
+      });
+      return toolDto(reviewed);
     },
   });
 };
