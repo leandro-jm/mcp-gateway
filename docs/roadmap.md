@@ -855,7 +855,7 @@ Objetivo: o gateway vira Authorization Server da spec MCP 2026-07-28, para que c
 #### Fase B — Login federado (OIDC)
 
 **F20.11 Persistência e dependência**
-- Migration 0029 (renumerada pela F21): `tenant_identity_providers` (secret cifrado com a data key do tenant) e `user_identities`; `openid-client` com `fetch` via `outboundFetch`.
+- Migration 0030 (renumerada pela F21): `tenant_identity_providers` (secret cifrado com a data key do tenant) e `user_identities`; `openid-client` com `fetch` via `outboundFetch`.
 - CA: repositórios com `tenantId`; o secret nunca sai do repositório em claro.
 
 **F20.12 Fluxo de SSO**
@@ -886,11 +886,11 @@ Objetivo: o risco de uma tool passa a ser classificado pelo servidor (`read`, `w
 - CA: `*` não cobre uma tool `financial`; owner não baixa a severidade; textos nos três locales.
 
 **F21.4 Regra `require_approval`**
-- Efeito de regra novo, que nunca concede acesso; `conditions.approval` (`self` ou `role`, `ttlSec`); obrigação `approval` na decisão e no simulador; editor de políticas.
+- Migration 0028 (com down): valor `require_approval` no enum `policy_effect`. Efeito de regra novo, que nunca concede acesso; `conditions.approval` (`self` ou `role`, `ttlSec`); obrigação `approval` na decisão e no simulador; editor de políticas.
 - CA: a regra sozinha não dá acesso; condições em `args` decidem a obrigação; condição ilegível aplica a obrigação; a mais estrita vence.
 
 **F21.5 Aprovação na execução**
-- Migration 0028 (com down): valor `require_approval` no enum, `approval_requests` e `call_events.approval`; estágio `approval` depois do `authz`; pedido com prévia redigida e cifrada; consumo atômico preso ao hash dos argumentos; token do ADR-022 com hash dos argumentos e nonce no Redis; compostas; `CallEvent.approval`, auditoria e métrica; limpeza na manutenção.
+- Migration 0029 (com down): `approval_requests` e `call_events.approval`; estágio `approval` depois do `authz`; pedido com prévia redigida e cifrada; consumo atômico preso ao hash dos argumentos; token do ADR-022 com hash dos argumentos e nonce no Redis; compostas; `CallEvent.approval`, auditoria e métrica; limpeza na manutenção.
 - CA: sem aprovação o upstream não é chamado; aprovação vale uma execução e só para os mesmos argumentos; principal `service` com aprovador `self` é negado; o evento não carrega argumentos.
 
 **F21.6 Tela de aprovações**
@@ -901,7 +901,7 @@ Objetivo: o risco de uma tool passa a ser classificado pelo servidor (`read`, `w
 - `security/approvals` com T20–T22, E2E da tela de aprovações, CHANGELOG.
 - CA: todos os casos de T20–T22 cobertos; regressão das políticas e do ADR-022 verde.
 
-> As migrations da fase B da F20 (F20.11) passam a usar o número seguinte ao da 0028.
+> As migrations da fase B da F20 (F20.11) passam a usar o número seguinte ao da 0029.
 
 ---
 

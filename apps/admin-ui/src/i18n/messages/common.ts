@@ -110,6 +110,7 @@ export const common = defineMessages('common', {
     // enum: policy effect (product terms, same in every language)
     'common.effectAllow': 'allow',
     'common.effectDeny': 'deny',
+    'common.effectRequireApproval': 'require approval',
     // enum: call/audit decision
     'common.decisionAllow': 'allow',
     'common.decisionDeny': 'deny',
@@ -254,6 +255,7 @@ export const common = defineMessages('common', {
     'common.toolKindComposite': 'composta',
     'common.effectAllow': 'allow',
     'common.effectDeny': 'deny',
+    'common.effectRequireApproval': 'exigir aprovação',
     'common.decisionAllow': 'allow',
     'common.decisionDeny': 'deny',
     'common.decisionError': 'erro',
@@ -392,6 +394,7 @@ export const common = defineMessages('common', {
     'common.toolKindComposite': 'compuesta',
     'common.effectAllow': 'allow',
     'common.effectDeny': 'deny',
+    'common.effectRequireApproval': 'exigir aprobación',
     'common.decisionAllow': 'allow',
     'common.decisionDeny': 'deny',
     'common.decisionError': 'error',

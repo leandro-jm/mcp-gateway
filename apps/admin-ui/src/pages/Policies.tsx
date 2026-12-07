@@ -19,6 +19,12 @@ type Tab = 'list' | 'simulate';
 
 /** Example of the conditions syntax (code, not translated). */
 const CONDITIONS_EXAMPLE = '{ "timeWindows": [{"days":["mon"],"start":"08:00","end":"18:00"}], "args": ["args.unidade_id in claims.unidades"], "rate": {"limit": 10} }';
+/** Example for require_approval rules (ADR-031). */
+const APPROVAL_EXAMPLE = '{ "approval": {"approver":"role","role":"rh-gestor","ttlSec":3600}, "args": [{"path":"valor","op":"gt","value":1000}] }';
+
+const RULE_EFFECTS = ['allow', 'deny', 'require_approval'] as const;
+/** `require_approval` has no badge color of its own: it reads as a caution, like a suggestion. */
+const ruleBadge = (effect: Policy['effect']) => (effect === 'require_approval' ? 'suggested' : effect);
 
 export function PoliciesPage() {
   const t = useT();
@@ -80,7 +86,7 @@ export function PoliciesPage() {
                 {rows.map((p) => (
                   <tr key={p.id} className={me.isAdmin ? 'clickable' : ''} onClick={() => me.isAdmin && setEdit(p)}>
                     <td>
-                      <Badge kind={p.effect}>{enumLabel(t, EFFECT_LABEL, p.effect)}</Badge>
+                      <Badge kind={ruleBadge(p.effect)}>{enumLabel(t, EFFECT_LABEL, p.effect)}</Badge>
                     </td>
                     <td className="mono">
                       <span className="muted">{p.subjectType}:</span>
@@ -154,8 +160,8 @@ function PolicyEditor({ policy, onClose }: { policy: Policy | null; onClose(): v
             <input className="input mono" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} aria-label={t('common.subject')} />
           </Field>
           <Field label={t('common.effect')}>
-            <select className="select" value={form.effect} onChange={(e) => setForm({ ...form, effect: e.target.value as 'allow' | 'deny' })} aria-label={t('common.effect')}>
-              {(['allow', 'deny'] as const).map((effect) => (
+            <select className="select" value={form.effect} onChange={(e) => setForm({ ...form, effect: e.target.value as Policy['effect'] })} aria-label={t('common.effect')}>
+              {RULE_EFFECTS.map((effect) => (
                 <option key={effect} value={effect}>
                   {enumLabel(t, EFFECT_LABEL, effect)}
                 </option>
@@ -172,7 +178,7 @@ function PolicyEditor({ policy, onClose }: { policy: Policy | null; onClose(): v
             <input className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} aria-label={t('common.description')} />
           </Field>
         </div>
-        <Field label={t('common.conditions')} hint={CONDITIONS_EXAMPLE}>
+        <Field label={t('common.conditions')} hint={form.effect === 'require_approval' ? APPROVAL_EXAMPLE : CONDITIONS_EXAMPLE}>
           <Editor value={form.conditions} onChange={(v) => setForm({ ...form, conditions: v })} height="160px" label={t('common.conditions')} />
         </Field>
         <ErrorBox error={save.error} />
@@ -257,6 +263,15 @@ export function Simulator({ defaultTool }: { defaultTool?: string }) {
             <div className={`alert ${d.effect === 'allow' ? 'ok' : 'error'}`} data-testid="decision">
               <strong>{d.effect === 'allow' ? t('common.allowed') : t('common.denied')}</strong> · <span className="mono">{d.reason}</span>
               <div style={{ marginTop: 6 }}>{d.explanation}</div>
+              {d.obligations.approval && (
+                <div style={{ marginTop: 6 }} data-testid="approval-obligation">
+                  {(() => {
+                    const a = d.obligations.approval;
+                    const approver = a.approver === 'role' ? t('policies.approverRole', { role: a.role ?? '' }) : t('policies.approverSelf');
+                    return a.conditional ? t('policies.approvalConditional', { approver }) : t('policies.approvalObligation', { approver, ttl: a.ttlSec });
+                  })()}
+                </div>
+              )}
             </div>
             {d.rule && (
               <div className="panel">
@@ -264,7 +279,7 @@ export function Simulator({ defaultTool }: { defaultTool?: string }) {
                   <span className="panel-title">{t('policies.appliedRule')}</span>
                 </div>
                 <div className="panel-body mono">
-                  <Badge kind={d.rule.effect}>{enumLabel(t, EFFECT_LABEL, d.rule.effect)}</Badge> {d.rule.subjectType}:{d.rule.subject} → {d.rule.toolPattern}
+                  <Badge kind={ruleBadge(d.rule.effect)}>{enumLabel(t, EFFECT_LABEL, d.rule.effect)}</Badge> {d.rule.subjectType}:{d.rule.subject} → {d.rule.toolPattern}
                 </div>
               </div>
             )}
@@ -282,7 +297,7 @@ export function Simulator({ defaultTool }: { defaultTool?: string }) {
                   <tr key={r.ruleId}>
                     <td className="mono dim">{r.ruleId.slice(0, 8)}</td>
                     <td>
-                      <Badge kind={r.effect}>{enumLabel(t, EFFECT_LABEL, r.effect)}</Badge>
+                      <Badge kind={ruleBadge(r.effect as Policy['effect'])}>{enumLabel(t, EFFECT_LABEL, r.effect)}</Badge>
                     </td>
                     <td>{r.matched ? t('common.yes') : t('common.no')}</td>
                     <td className="muted">{r.note}</td>

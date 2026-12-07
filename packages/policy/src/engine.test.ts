@@ -124,6 +124,59 @@ describe('details', () => {
     expect(d.obligations.rateLimits).toEqual([{ ruleId: 'lim', limit: 10, windowSec: 60 }]);
   });
 
+  describe('require_approval (ADR-031)', () => {
+    const allowPay = r({ id: 'allow-pay', subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'effect:financial' });
+    const approve = (p: Partial<PolicyRule> & { conditions?: unknown } = {}) =>
+      r({ id: p.id ?? 'appr', subjectType: 'user', subject: '*', effect: 'require_approval', toolPattern: 'effect:financial', ...p });
+    const call = (rules: PolicyRule[], args: Record<string, unknown> = {}, mode: 'call' | 'list' = 'call') =>
+      evaluate(rules, { subject: agent, tool: T.pay, mode, args, now: MON_10 });
+
+    it('never grants access on its own', () => {
+      const d = call([approve()]);
+      expect(d).toMatchObject({ effect: 'deny', reason: 'default_deny', obligations: { rateLimits: [] } });
+      expect(d.obligations.approval).toBeUndefined();
+    });
+
+    it('adds the obligation to an allow, self by default', () => {
+      expect(call([allowPay, approve()]).obligations.approval).toEqual({ ruleId: 'appr', approver: 'self', ttlSec: 3600 });
+    });
+
+    it('a deny still wins and carries no obligation', () => {
+      const d = call([allowPay, approve(), r({ subjectType: 'role', subject: 'agent', effect: 'deny', toolPattern: '*' })]);
+      expect(d.effect).toBe('deny');
+      expect(d.obligations.approval).toBeUndefined();
+    });
+
+    it('args conditions decide it in call mode and make it conditional in list mode', () => {
+      const big = approve({ conditions: { args: [{ path: 'valor', op: 'gt', value: 1000 }] } });
+      expect(call([allowPay, big], { valor: 500 }).obligations.approval).toBeUndefined();
+      expect(call([allowPay, big], { valor: 5000 }).obligations.approval).toMatchObject({ ruleId: 'appr' });
+      const listed = call([allowPay, big], {}, 'list');
+      expect(listed.effect).toBe('allow');
+      expect(listed.obligations.approval).toMatchObject({ ruleId: 'appr', conditional: true });
+    });
+
+    it('fails closed: unevaluable arguments and unreadable conditions apply it', () => {
+      const big = approve({ conditions: { args: [{ path: 'valor', op: 'gt', value: 1000 }] } });
+      expect(call([allowPay, big], { valor: 'muito' }).obligations.approval).toMatchObject({ ruleId: 'appr' });
+      const broken = approve({ id: 'broken', conditions: { approval: { approver: 'role' } } });
+      expect(call([allowPay, broken]).obligations.approval).toEqual({ ruleId: 'broken', approver: 'self', ttlSec: 3600 });
+    });
+
+    it('the strictest wins: a role approver over self', () => {
+      const self = approve({ id: 'self', priority: 10 });
+      const four = approve({ id: 'four', conditions: { approval: { approver: 'role', role: 'rh-gestor', ttlSec: 600 } } });
+      expect(call([allowPay, self, four]).obligations.approval).toEqual({ ruleId: 'four', approver: 'role', role: 'rh-gestor', ttlSec: 600 });
+    });
+
+    it('only matching subjects and tools', () => {
+      const other = r({ id: 'o', subjectType: 'role', subject: 'viewer', effect: 'require_approval', toolPattern: '*' });
+      expect(call([allowPay, other]).obligations.approval).toBeUndefined();
+      const reads = r({ id: 'rd', subjectType: 'role', subject: 'agent', effect: 'require_approval', toolPattern: 'effect:read' });
+      expect(call([allowPay, reads]).obligations.approval).toBeUndefined();
+    });
+  });
+
   it('trace explains evaluated rules', () => {
     const d = evaluate(
       [r({ id: 'x', subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: '*' })],

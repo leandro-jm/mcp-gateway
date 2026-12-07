@@ -1,6 +1,6 @@
-import { applyOverrides, isSafeRegex, MAX_PATTERN_LENGTH, NotFound, ValidationError } from '@mcp-gateway/core';
+import { annotationsFromEffect, applyOverrides, effectiveEffect, isSafeRegex, MAX_PATTERN_LENGTH, NotFound, ValidationError } from '@mcp-gateway/core';
 import { msg, raw, translate } from '@mcp-gateway/i18n/server';
-import { ConditionSyntaxError, conditionsSchema, evaluate, parseConstraint, type PolicyRule } from '@mcp-gateway/policy';
+import { ConditionSyntaxError, conditionsSchema, evaluate, parseConstraint, type PolicyRule, type RuleEffect } from '@mcp-gateway/policy';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requestLocale } from '../../i18n';
@@ -19,7 +19,7 @@ import {
 } from '../schemas';
 
 /** Validates conditions on write (fails early instead of the rule being ignored at runtime). */
-function validateConditions(conditions: unknown): Record<string, unknown> {
+function validateConditions(conditions: unknown, effect: RuleEffect): Record<string, unknown> {
   const parsed = conditionsSchema.safeParse(conditions ?? {});
   if (!parsed.success) {
     throw new ValidationError(
@@ -27,6 +27,9 @@ function validateConditions(conditions: unknown): Record<string, unknown> {
       parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
     );
   }
+  // `approval` only means something on require_approval rules, and `rate` only on allow rules
+  if (parsed.data.approval && effect !== 'require_approval') throw new ValidationError(msg('admin.approvalOnlyOnRequireApproval'));
+  if (parsed.data.rate && effect === 'require_approval') throw new ValidationError(msg('admin.rateNotOnRequireApproval'));
   for (const c of parsed.data.args ?? []) {
     let op: string;
     let pattern: unknown;
@@ -74,7 +77,7 @@ export const policyRoutes: FastifyPluginAsyncZod<{ services: Services }> = async
     schema: { tags, body: policyCreateSchema, response: { 201: policySchema, ...errorResponses } },
     handler: async (req, reply) => {
       const tenantId = await resolveTenantId(services, req);
-      const created = await policies.create(tenantId, { ...req.body, conditions: validateConditions(req.body.conditions) });
+      const created = await policies.create(tenantId, { ...req.body, conditions: validateConditions(req.body.conditions, req.body.effect) });
       return reply.code(201).send(policyDto(created));
     },
   });
@@ -91,7 +94,11 @@ export const policyRoutes: FastifyPluginAsyncZod<{ services: Services }> = async
     handler: async (req) => {
       const tenantId = await resolveTenantId(services, req);
       const patch = { ...req.body };
-      if (patch.conditions !== undefined) patch.conditions = validateConditions(patch.conditions);
+      if (patch.conditions !== undefined || patch.effect !== undefined) {
+        const current = await policies.get(tenantId, req.params.id);
+        const conditions = validateConditions(patch.conditions ?? current.conditions, patch.effect ?? current.effect);
+        if (patch.conditions !== undefined) patch.conditions = conditions;
+      }
       return policyDto(await policies.update(tenantId, req.params.id, patch));
     },
   });
@@ -121,7 +128,7 @@ export const policyRoutes: FastifyPluginAsyncZod<{ services: Services }> = async
       const rules: PolicyRule[] = all.map((p) => ({ ...p, description: p.description }));
       const d = evaluate(rules, {
         subject: req.body.subject,
-        tool: { name: applyOverrides(tool).name, annotations: tool.annotations },
+        tool: { name: applyOverrides(tool).name, annotations: tool.annotations, effect: effectiveEffect(tool.effect, tool.overrides) },
         mode: req.body.mode,
         ...(req.body.args ? { args: req.body.args } : {}),
         ...(req.body.at ? { now: new Date(req.body.at) } : {}),
@@ -136,7 +143,13 @@ export const policyRoutes: FastifyPluginAsyncZod<{ services: Services }> = async
         rule: rule ? policyDto(rule) : null,
         obligations: d.obligations,
         trace: d.trace.map((t) => ({ ...t, note: translate(t.note, locale) })),
-        tool: { id: tool.id, name: applyOverrides(tool).name, state: tool.state, annotations: tool.annotations as Record<string, unknown> },
+        tool: {
+          id: tool.id,
+          name: applyOverrides(tool).name,
+          state: tool.state,
+          annotations: annotationsFromEffect(effectiveEffect(tool.effect, tool.overrides), tool.annotations) as Record<string, unknown>,
+          effect: effectiveEffect(tool.effect, tool.overrides),
+        },
       };
     },
   });

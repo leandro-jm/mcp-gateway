@@ -350,12 +350,22 @@ export const snippetsSchema = z
   .meta({ id: 'McpSnippets' });
 
 // ------------------------------------------------------------- policies
+const policyRuleEffect = z.enum(['allow', 'deny', 'require_approval']);
+
+export const approvalObligationSchema = z.object({
+  ruleId: z.string(),
+  approver: z.enum(['self', 'role']),
+  role: z.string().optional(),
+  ttlSec: z.number().int(),
+  conditional: z.boolean().optional(),
+});
+
 export const policySchema = z
   .object({
     id: z.uuid(),
     subjectType: z.enum(['role', 'client', 'user', 'group']),
     subject: z.string(),
-    effect: z.enum(['allow', 'deny']),
+    effect: policyRuleEffect,
     toolPattern: z.string(),
     conditions: jsonObject,
     priority: z.number().int(),
@@ -368,9 +378,9 @@ export const policySchema = z
 export const policyCreateSchema = z.object({
   subjectType: z.enum(['role', 'client', 'user', 'group']),
   subject: z.string().min(1).describe('Subject value; `*` = any'),
-  effect: z.enum(['allow', 'deny']),
-  toolPattern: z.string().min(1).describe('Glob over the name or `annotation:<hint>`'),
-  conditions: jsonObject.optional().describe('{ timeWindows?, args?, rate? }'),
+  effect: policyRuleEffect.describe('`require_approval` never grants access: it adds a human approval to calls allowed by other rules (ADR-031)'),
+  toolPattern: z.string().min(1).describe('Glob over the name, `effect:<effect>` or `annotation:<hint>`'),
+  conditions: jsonObject.optional().describe('{ timeWindows?, args?, rate?, approval? } (`approval` only on require_approval rules)'),
   priority: z.number().int().optional(),
   description: z.string().nullable().optional(),
 });
@@ -398,9 +408,12 @@ export const decisionSchema = z
     ruleId: z.string().nullable(),
     explanation: z.string(),
     rule: policySchema.nullable(),
-    obligations: z.object({ rateLimits: z.array(z.object({ ruleId: z.string(), limit: z.number(), windowSec: z.number() })) }),
-    trace: z.array(z.object({ ruleId: z.string(), effect: z.enum(['allow', 'deny']), matched: z.boolean(), note: z.string() })),
-    tool: z.object({ id: z.uuid(), name: z.string(), state: toolStateEnum, annotations: jsonObject }),
+    obligations: z.object({
+      rateLimits: z.array(z.object({ ruleId: z.string(), limit: z.number(), windowSec: z.number() })),
+      approval: approvalObligationSchema.optional(),
+    }),
+    trace: z.array(z.object({ ruleId: z.string(), effect: policyRuleEffect, matched: z.boolean(), note: z.string() })),
+    tool: z.object({ id: z.uuid(), name: z.string(), state: toolStateEnum, annotations: jsonObject, effect: z.enum(TOOL_EFFECTS) }),
   })
   .meta({ id: 'PolicyDecision' });
 

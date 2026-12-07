@@ -46,6 +46,7 @@ export const EFFECT_SOURCE_LABEL: EnumLabels = {
 export const EFFECT_LABEL: EnumLabels = {
   allow: 'common.effectAllow',
   deny: 'common.effectDeny',
+  require_approval: 'common.effectRequireApproval',
 };
 
 export const DECISION_LABEL: EnumLabels = {

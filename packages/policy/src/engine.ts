@@ -1,16 +1,22 @@
 import { effectFromAnnotations, globMatch, globSpecificity, isHighRisk, isToolEffect, type ToolAnnotations, type ToolEffect } from '@mcp-gateway/core';
 import { msg, type ServerMessage } from '@mcp-gateway/i18n/server';
-import { conditionsSchema, evalConstraint, inTimeWindow, type Conditions } from './conditions';
+import { APPROVAL_TTL, conditionsSchema, evalConstraint, inTimeWindow, type Conditions } from './conditions';
 
 export type SubjectType = 'role' | 'client' | 'user' | 'group';
+/** Outcome of a decision. */
 export type Effect = 'allow' | 'deny';
+/**
+ * Effect of a rule. `require_approval` never grants access: when the call is otherwise allowed,
+ * it adds the `approval` obligation (ADR-031).
+ */
+export type RuleEffect = Effect | 'require_approval';
 
 export interface PolicyRule {
   id: string;
   subjectType: SubjectType;
   /** Subject value; `*` matches any subject of the type. */
   subject: string;
-  effect: Effect;
+  effect: RuleEffect;
   /**
    * Glob over the name (`rh_colaboradores_*`), an `effect:<effect>` selector (`effect:financial`,
    * ADR-031) or an `annotation:<hint>` selector (e.g. `annotation:readOnlyHint`).
@@ -62,9 +68,22 @@ export interface RateObligation {
   windowSec: number;
 }
 
+/** Human approval required before the call runs (ADR-031). */
+export interface ApprovalObligation {
+  ruleId: string;
+  approver: 'self' | 'role';
+  role?: string;
+  ttlSec: number;
+  /**
+   * `list` mode only: the rule depends on the arguments, so the call may or may not need
+   * approval. In `call` mode the obligation is always decided.
+   */
+  conditional?: boolean;
+}
+
 export interface RuleTrace {
   ruleId: string;
-  effect: Effect;
+  effect: RuleEffect;
   matched: boolean;
   note: ServerMessage;
 }
@@ -76,8 +95,17 @@ export interface Decision {
   ruleId?: string;
   /** Human explanation, rendered by the caller in the user's locale (ADR-012). */
   explanation: ServerMessage;
-  obligations: { rateLimits: RateObligation[] };
+  obligations: { rateLimits: RateObligation[]; approval?: ApprovalObligation };
   trace: RuleTrace[];
+}
+
+const DEFAULT_APPROVAL = { approver: 'self' as const, ttlSec: APPROVAL_TTL.default };
+
+/** The strictest obligation wins: a role approver over `self`; ties keep the rule order (priority, specificity). */
+function strictest(list: ApprovalObligation[]): ApprovalObligation | undefined {
+  const decided = list.filter((a) => !a.conditional);
+  const pool = decided.length ? decided : list;
+  return pool.find((a) => a.approver === 'role') ?? pool[0];
 }
 
 function subjectMatches(rule: PolicyRule, s: Subject): boolean {
@@ -138,9 +166,10 @@ type ConditionResult = 'met' | 'not_met' | 'unknown';
  * Fails closed: a condition that cannot be evaluated (incomparable types, invalid time zone,
  * unsafe regex) keeps an allow from applying and makes a deny apply.
  */
-function checkConditions(c: Conditions, input: EvalInput, effect: PolicyRule['effect']): { result: ConditionResult; note: ServerMessage } {
+function checkConditions(c: Conditions, input: EvalInput, effect: RuleEffect): { result: ConditionResult; note: ServerMessage } {
   const now = input.now ?? new Date();
-  const undecided = effect === 'deny';
+  // fail closed: what cannot be evaluated restricts (a deny or an approval applies, an allow does not)
+  const undecided = effect !== 'allow';
   if (c.timeWindows?.length) {
     let inside: boolean;
     try {
@@ -175,7 +204,9 @@ function checkConditions(c: Conditions, input: EvalInput, effect: PolicyRule['ef
  * 4. high-risk tools (external, destructive, financial; ADR-031) require an explicit allow by name,
  *    pattern or effect selector (`*` does not cover them);
  * 5. conditions: time window and args constraints. In `list`, args constraints stay
- *    pending: a conditional allow shows the tool, a conditional deny does not hide it.
+ *    pending: a conditional allow shows the tool, a conditional deny does not hide it;
+ * 6. `require_approval` rules never grant access: on an allow they add the strictest
+ *    `approval` obligation (ADR-031). What cannot be evaluated makes them apply.
  */
 export function evaluate(rules: PolicyRule[], input: EvalInput): Decision {
   const trace: RuleTrace[] = [];
@@ -184,6 +215,7 @@ export function evaluate(rules: PolicyRule[], input: EvalInput): Decision {
   const denies: Array<{ rule: PolicyRule; conditions: Conditions }> = [];
   let blockedByDestructive = false;
   let blockedByConditions: ServerMessage | undefined;
+  const approvals: ApprovalObligation[] = [];
 
   const ordered = [...rules].sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || specificity(b) - specificity(a));
   for (const rule of ordered) {
@@ -191,13 +223,31 @@ export function evaluate(rules: PolicyRule[], input: EvalInput): Decision {
     if (!toolMatches(rule.toolPattern, input.tool)) continue;
     const parsed = conditionsSchema.safeParse(rule.conditions ?? {});
     if (!parsed.success) {
-      // fail closed: an unreadable deny still denies; an unreadable allow grants nothing
-      const applies = rule.effect === 'deny';
+      // fail closed: an unreadable deny still denies, an unreadable approval still applies
+      // (approved by the user themself), an unreadable allow grants nothing
+      const applies = rule.effect !== 'allow';
       trace.push({ ruleId: rule.id, effect: rule.effect, matched: applies, note: msg('policy.invalidConditions') });
-      if (applies) denies.push({ rule, conditions: {} });
+      if (rule.effect === 'deny') denies.push({ rule, conditions: {} });
+      if (rule.effect === 'require_approval') approvals.push({ ruleId: rule.id, ...DEFAULT_APPROVAL });
       continue;
     }
     const cond = checkConditions(parsed.data, input, rule.effect);
+    if (rule.effect === 'require_approval') {
+      // never grants access; in list mode an args condition makes the obligation conditional
+      const applies = cond.result !== 'not_met';
+      trace.push({ ruleId: rule.id, effect: 'require_approval', matched: applies, note: cond.note });
+      if (applies) {
+        const a = parsed.data.approval ?? DEFAULT_APPROVAL;
+        approvals.push({
+          ruleId: rule.id,
+          approver: a.approver,
+          ...(a.approver === 'role' && 'role' in a && a.role ? { role: a.role } : {}),
+          ttlSec: a.ttlSec,
+          ...(cond.result === 'unknown' ? { conditional: true } : {}),
+        });
+      }
+      continue;
+    }
     if (rule.effect === 'deny') {
       // a deny conditioned on args does not hide the tool in list mode
       const applies = cond.result === 'met';
@@ -236,12 +286,13 @@ export function evaluate(rules: PolicyRule[], input: EvalInput): Decision {
     const rateLimits = allows
       .filter((a) => a.conditions.rate)
       .map((a) => ({ ruleId: a.rule.id, limit: a.conditions.rate!.limit, windowSec: a.conditions.rate!.windowSec }));
+    const approval = strictest(approvals);
     return {
       effect: 'allow',
       reason: 'allow',
       ruleId: best.id,
       explanation: msg('policy.allowedByRule', { rule: best.id, subjectType: best.subjectType, subject: best.subject, pattern: best.toolPattern }),
-      obligations: { rateLimits },
+      obligations: { rateLimits, ...(approval ? { approval } : {}) },
       trace,
     };
   }

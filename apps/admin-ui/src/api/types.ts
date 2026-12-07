@@ -179,7 +179,8 @@ export interface Policy {
   id: string;
   subjectType: 'role' | 'client' | 'user' | 'group';
   subject: string;
-  effect: 'allow' | 'deny';
+  /** `require_approval` never grants access: it adds a human approval (ADR-031). */
+  effect: 'allow' | 'deny' | 'require_approval';
   toolPattern: string;
   conditions: Record<string, unknown>;
   priority: number;
@@ -192,7 +193,10 @@ export interface Decision {
   ruleId: string | null;
   explanation: string;
   rule: Policy | null;
-  obligations: { rateLimits: Array<{ ruleId: string; limit: number; windowSec: number }> };
+  obligations: {
+    rateLimits: Array<{ ruleId: string; limit: number; windowSec: number }>;
+    approval?: { ruleId: string; approver: 'self' | 'role'; role?: string; ttlSec: number; conditional?: boolean };
+  };
   trace: Array<{ ruleId: string; effect: string; matched: boolean; note: string }>;
 }
 
