@@ -177,6 +177,11 @@ describe('human approval in the data plane (F21.5, ADR-031)', () => {
     const as = (token: string, method: string, url: string, body?: unknown) =>
       h.app.inject({ method: method as 'GET', url: `/admin/v1${url}`, headers: { authorization: `Bearer ${token}`, 'x-tenant': 'acme' }, ...(body ? { payload: body as object } : {}) });
 
+    // a person with only the agent role signs in to the Admin UI to decide; nothing else opens up
+    expect((await as(session, 'GET', '/me')).json()).toMatchObject({ sub: 'user-1', isAdmin: false, isOwner: false });
+    expect((await as(session, 'GET', '/tools')).statusCode).toBe(403);
+    expect((await as(session, 'GET', '/policies')).statusCode).toBe(403);
+
     const held = details(await del(agent, marcacao(7)));
     const list = (await as(session, 'GET', '/approvals?status=pending')).json();
     expect(list.items.map((i: { id: string }) => i.id)).toContain(held.approvalId);

@@ -107,7 +107,9 @@ Sem nenhum dos dois:
 - Os passos rodam com a aprovação concedida.
 - Um passo que exija aprovação sem essa cobertura é negado (falha fechada).
 
-**Playground e dry-run:** a pessoa logada na Admin UI satisfaz o aprovador `self` (`via: interactive`). Aprovador `role` cria pedido normalmente.
+**Playground e dry-run:** a pessoa logada na Admin UI (token `session`) que chama em nome próprio satisfaz o aprovador `self` (`via: interactive`). Simular outro sujeito, ou chamar com token `api`, não conta como aprovação. No playground, aprovador `role` cria pedido normalmente; no dry-run, a chamada é negada, porque ele executa os passos fora do executor.
+
+**Replay de depuração:** não tem canal de aprovação; a chamada que exige aprovação é negada.
 
 **Roteador:** a aprovação humana concedida pula o provedor (`human_confirmed`), como a confirmação do ADR-022.
 
@@ -118,12 +120,13 @@ Sem nenhum dos dois:
   - redigida pelas regras de PII do tenant (`redactForLog`);
   - limitada a 8 KB;
   - cifrada com a data key do tenant, AAD `approval:<tenant>:<id>`.
-  - Ela é apagada na decisão ou na expiração. As linhas são removidas após 30 dias.
+  - Ela é apagada na rejeição, no uso da aprovação ou na expiração. As linhas são removidas após 30 dias.
 - **Admin API:**
   - `GET /approvals`, `GET /approvals/:id`, `POST /approvals/:id/approve` e `POST /approvals/:id/reject`.
   - **Decidir exige token `session`**, isto é, login humano na Admin UI. Tokens `api` e `oauth` não decidem, para que um agente não se aprove sozinho.
   - Toda decisão é auditada.
-- **Admin UI:** página **Aprovações** com os argumentos, a tool, o efeito, o cliente e a validade, e um contador de pendentes no menu.
+- **Admin UI:** página **Aprovações** com os argumentos, a tool, o efeito, o cliente e a validade, e um contador de pendentes no menu. O link devolvido ao agente é `ADMIN_UI_URL/approvals/<id>` (sem `ADMIN_UI_URL`, vale `PUBLIC_URL`).
+  - **Quem só aprova também entra na Admin UI** (revisão de 2026-12-07). Até aqui, `GET /me` exigia `gateway-admin` ou `tool-owner`, e a pessoa por trás de um agente (papel `agent`) não conseguia entrar para decidir um pedido `self`. `GET /me` e `PATCH /me` passam a aceitar qualquer usuário autenticado. Para quem não administra nem é owner, a UI mostra só Aprovações e Tokens. As demais rotas da Admin API continuam com a checagem de papel de cada uma, então isso não amplia acesso.
 - **Notificação por webhook (`approval.requested`):** fica como evolução. Os webhooks de hoje são entregues pelo crawler e assinados por evento de drift. Com o contador da Admin UI e o link que o agente entrega ao usuário, o fluxo já funciona sem isso.
 
 ### 6. Telemetria

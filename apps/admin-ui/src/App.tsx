@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
-import { Shell } from './components/Shell';
+import { useSession } from './api/session';
+import { isStaff, Shell } from './components/Shell';
 import { PageSkeleton } from './components/Skeleton';
 import { useOnboarding } from './lib/onboarding';
 
@@ -28,9 +29,16 @@ const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ defaul
 
 /** The app opens on the getting-started guide while its essential steps are pending (ADR-023). */
 function HomeRedirect() {
+  const { me } = useSession();
   const onboarding = useOnboarding();
+  if (!isStaff(me)) return <Navigate to="/approvals" replace />;
   if (onboarding.isLoading) return <PageSkeleton />;
   return <Navigate to={onboarding.essentialComplete || onboarding.dismissed ? '/tools' : '/onboarding'} replace />;
+}
+
+function FallbackRedirect() {
+  const { me } = useSession();
+  return <Navigate to={isStaff(me) ? '/tools' : '/approvals'} replace />;
 }
 
 export function App() {
@@ -60,7 +68,7 @@ export function App() {
           <Route path="/tenants" element={<TenantsPage />} />
           <Route path="/tokens" element={<TokensPage />} />
           <Route path="/settings" element={<SettingsPage />} />
-          <Route path="*" element={<Navigate to="/tools" replace />} />
+          <Route path="*" element={<FallbackRedirect />} />
         </Routes>
       </Suspense>
     </Shell>

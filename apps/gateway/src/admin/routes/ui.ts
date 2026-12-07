@@ -29,8 +29,9 @@ function parseResult(result: { content?: Array<{ type: string; text?: string }>;
 export const uiRoutes: FastifyPluginAsyncZod<{ services: Services }> = async (app, { services }) => {
   const readers = { roles: [ROLE.admin, ROLE.owner] };
 
+  // any signed-in person: someone who only approves their agent's calls (ADR-031) uses the Admin UI too;
+  // every other route keeps its own role check
   app.get('/me', {
-    config: readers,
     schema: { tags: ['ui'], response: { 200: meSchema, ...errorResponses } },
     handler: async (req) => {
       const p = requirePrincipal(req);
@@ -40,7 +41,6 @@ export const uiRoutes: FastifyPluginAsyncZod<{ services: Services }> = async (ap
   });
 
   app.patch('/me', {
-    config: readers,
     schema: { tags: ['ui'], summary: "Updates the authenticated user's own preferences", body: mePatchSchema, response: { 200: meSchema, ...errorResponses } },
     handler: async (req) => {
       const p = requirePrincipal(req);
