@@ -61,6 +61,17 @@ export interface GateDecision {
   reason?: string;
 }
 
+/**
+ * Human approval of a call (ADR-031): outcome, channel and request id only, never arguments.
+ * `via`: ADR-022 view confirmation, approval queue or interactive Admin UI use.
+ */
+export interface ApprovalInfo {
+  required: true;
+  outcome: 'approved' | 'pending' | 'rejected' | 'expired' | 'unavailable';
+  via?: 'ui' | 'queue' | 'interactive';
+  requestId?: string;
+}
+
 /** Reserved for cross-server data flow tracking (not built yet). */
 export interface TaintInfo {
   origin?: string;
@@ -172,6 +183,9 @@ export interface CallEvent {
   gate?: GateDecision | null;
   taint?: TaintInfo | null;
   pinnedVersion?: string | null;
+
+  /** Human approval (ADR-031), when a `require_approval` rule covered the call. */
+  approval?: ApprovalInfo | null;
 }
 
 /** Gateway overhead: total latency minus the upstream share. */

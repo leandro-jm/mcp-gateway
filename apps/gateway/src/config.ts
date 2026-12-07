@@ -7,6 +7,8 @@ export const gatewayConfigSchema = z.object({
   PORT: envInt(4000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   PUBLIC_URL: z.url().default('http://localhost:4000'),
+  /** Base URL of the Admin UI, where approval links point (ADR-031). Unset = `PUBLIC_URL`. */
+  ADMIN_UI_URL: z.url().optional(),
 
   DATABASE_URL: z.url(),
   REDIS_URL: z.url(),

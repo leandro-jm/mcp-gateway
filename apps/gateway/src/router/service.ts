@@ -295,8 +295,8 @@ export class ToolRouter {
     const fallback = (reason: RouterReason, extra: Partial<RouterDecision> = {}) =>
       resolve(g.onError, { plugin: ROUTER_PLUGIN, point: 'gate', decision: g.onError, reason, ...extra });
 
-    // a human already confirmed this exact call through the plan view (ADR-022)
-    if (ctx.ui?.confirmed) return resolve('allow', { plugin: ROUTER_PLUGIN, point: 'gate', decision: 'allow', reason: 'human_confirmed' });
+    // a human already confirmed this exact call through the plan view (ADR-022) or approved it (ADR-031)
+    if (ctx.ui?.confirmed || ctx.approval?.granted) return resolve('allow', { plugin: ROUTER_PLUGIN, point: 'gate', decision: 'allow', reason: 'human_confirmed' });
     const provider = await this.client(ctx);
     if (!provider) return fallback('disabled');
     const who = { provider: provider.id, model: provider.model };

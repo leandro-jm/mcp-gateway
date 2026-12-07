@@ -19,6 +19,7 @@ export class Metrics {
   readonly circuitOpen: Gauge<'tenant' | 'source'>;
   readonly routerDecisions: Counter<'tenant' | 'point' | 'provider' | 'decision' | 'reason'>;
   readonly routerDuration: Histogram<'tenant' | 'point' | 'provider'>;
+  readonly approvals: Counter<'tenant' | 'outcome' | 'via'>;
   readonly callEventsWritten: Counter;
   readonly callEventsDropped: Counter<'reason'>;
   readonly callEventsBuffer: Gauge;
@@ -96,6 +97,13 @@ export class Metrics {
       name: 'mcp_circuit_open',
       help: 'Circuit breaker state per source in this process (1 = open)',
       labelNames: ['tenant', 'source'],
+      registers: r,
+    });
+    // human approval (F21, ADR-031)
+    this.approvals = new Counter({
+      name: 'mcp_approvals_total',
+      help: 'Calls covered by a require_approval rule, by outcome and approval channel',
+      labelNames: ['tenant', 'outcome', 'via'],
       registers: r,
     });
     // tool router (F19, ADR-025)

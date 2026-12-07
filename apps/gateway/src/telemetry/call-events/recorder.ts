@@ -2,6 +2,7 @@ import {
   estimateTokens,
   tokensSaved,
   uuidv7,
+  type ApprovalInfo,
   type CallEvent,
   type CallEventKind,
   type ErrorStage,
@@ -39,7 +40,8 @@ const STAGE_TO_ERROR: Partial<Record<Stage, ErrorStage>> = {
 export function classifyError(err: unknown, currentStage?: Stage): ClassifiedError {
   if (!isGatewayError(err)) return { code: 'INTERNAL_ERROR', stage: (currentStage && STAGE_TO_ERROR[currentStage]) ?? 'internal' };
   const key = err.msg.key;
-  if (err instanceof Forbidden) return { code: err.code, stage: 'authz', key };
+  // a call waiting for human approval (ADR-031) is an authorization outcome
+  if (err instanceof Forbidden || err.code === 'APPROVAL_REQUIRED') return { code: err.code, stage: 'authz', key };
   if (err instanceof ValidationError) return { code: err.code, stage: 'validation', key };
   if (err instanceof RateLimited) return { code: err.code, stage: 'rate_limit', key };
   if (err instanceof ToolNotFound || err instanceof ToolDisabled) return { code: err.code, stage: 'protocol', key };
@@ -250,6 +252,20 @@ export class CallRecorder {
 
   gate(g: GateDecision): void {
     this.ev.gate = g;
+  }
+
+  /**
+   * Human approval of the call (ADR-031). Anything but `approved` is a deny with an audit reason
+   * (`approval_required`, `approval_rejected`, `approval_expired`, `approval_unavailable`).
+   */
+  approval(info: ApprovalInfo): void {
+    this.ev.approval = info;
+    const summary = { outcome: info.outcome, ...(info.via ? { via: info.via } : {}), ...(info.requestId ? { requestId: info.requestId } : {}) };
+    if (info.outcome === 'approved') {
+      this.auditDetails = { ...(this.auditDetails ?? {}), approval: summary };
+      return;
+    }
+    this.deny(info.outcome === 'pending' ? 'approval_required' : `approval_${info.outcome}`, { approval: summary });
   }
 
   catalogTokens(n: number): void {

@@ -30,6 +30,7 @@ import {
   type TrafficSettings,
 } from '@mcp-gateway/core';
 import type { AuditRepo } from '@mcp-gateway/db';
+import type { ApprovalObligation, Decision } from '@mcp-gateway/policy';
 import { DEFAULT_LOCALE, type Locale } from '@mcp-gateway/i18n';
 import { msg, translate } from '@mcp-gateway/i18n/server';
 import { bytesOf, FIELD_RE, project } from '@mcp-gateway/projection';
@@ -53,9 +54,10 @@ import type { ArgValidator } from './validation';
 import type { CircuitBreaker, RateLimiter } from './guards';
 import { NetworkError, UpstreamTimeout } from './rest-adapter';
 import { agentUpstreamMessage, errorResult, upstreamToToolResult, type ToolResult } from './result';
-import { activeViews, clientHasUi, ConfirmTokens, descriptorUiMeta, fieldErrors, resultUiMeta } from './ui';
+import { activeViews, clientHasUi, ConfirmTokens, descriptorUiMeta, fieldErrors, resultUiMeta, type NonceStore } from './ui';
 import type { ToolViews } from '@mcp-ui-kit/view-spec';
 import type { ToolRouter } from '../router';
+import { ApprovalRequired, type ApprovalService } from '../approvals/service';
 import type { UpstreamAdapter, UpstreamResult } from './types';
 
 export interface CallContext {
@@ -93,6 +95,12 @@ export interface CallContext {
   ui?: { confirmToken?: string; origin?: 'app'; confirmed?: boolean };
   /** What the agent says it is working on (`_meta` or header; ADR-025). Untrusted free text, never logged. */
   intent?: string;
+  /**
+   * Human approval (ADR-031). `interactive`: a person is calling from the Admin UI (playground),
+   * which satisfies a `self` approver. `granted` is set by the server only, once the call passed
+   * the approval stage: composite steps and the router gate rely on it.
+   */
+  approval?: { interactive?: boolean; granted?: boolean };
 }
 
 /**
@@ -148,6 +156,10 @@ export interface ExecutorDeps {
   allowPrivateNetworks: boolean;
   /** Decision-model tool router (ADR-025): risk gate before the upstream; absent = no gate. */
   router?: Pick<ToolRouter, 'gateApplies' | 'gate'>;
+  /** Single-use view confirmation nonces (Redis in production); absent = per process. */
+  nonces?: NonceStore;
+  /** Human approval (ADR-031); absent (replay) = calls that need one are denied. */
+  approvals?: Pick<ApprovalService, 'enforce'>;
 }
 
 /** MCP protocol error (e.g. unknown tool); the transport returns it as a JSON-RPC error. */
@@ -255,7 +267,16 @@ export class ToolExecutor {
   private readonly confirmTokens: ConfirmTokens;
 
   constructor(private readonly deps: ExecutorDeps) {
-    this.confirmTokens = new ConfirmTokens((tenantId) => deps.pii.analyticsKey(tenantId));
+    this.confirmTokens = new ConfirmTokens((tenantId) => deps.pii.analyticsKey(tenantId), deps.nonces);
+  }
+
+  /**
+   * Keyed hash of the arguments the agent sent, minus the gateway's own (`_fields`, `_output`):
+   * loop detection, human approvals and view confirmations all bind to it (ADR-031).
+   */
+  private async bindingHash(tenantId: string, rawArgs: unknown): Promise<string> {
+    const { [AGENT_FIELDS_ARG]: _f, [OUTPUT_ARG]: _o, ...sent } = (rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {}) as Record<string, unknown>;
+    return argsHash(await this.deps.pii.analyticsKey(tenantId), sent);
   }
 
   /** Visibility (list mode): args constraints are left for the call. */
@@ -409,12 +430,13 @@ export class ToolExecutor {
 
     if (views.input?.kind === 'plan' && ctx.client?.era === 'modern') {
       const token = ctx.ui?.confirmToken;
-      if (!token || !(await this.confirmTokens.consume(ctx, tool.name, token))) {
+      const hash = await this.bindingHash(ctx.tenantId, rawArgs);
+      if (!token || !(await this.confirmTokens.consume(ctx, tool.name, hash, token))) {
         rec.meta({ ui: { phase: 'input', view: 'plan', ...origin } });
         // no structuredContent: it would have to match the tool output schema
         return {
           content: [{ type: 'text', text: translate(msg('ui.confirmationRequired', { tool: tool.title ?? tool.name }), locale) }],
-          _meta: resultUiMeta(ctx.snapshot, { views, phase: 'input', confirmToken: await this.confirmTokens.issue(ctx, tool.name) }),
+          _meta: resultUiMeta(ctx.snapshot, { views, phase: 'input', confirmToken: await this.confirmTokens.issue(ctx, tool.name, hash) }),
         };
       }
       // a human confirmed this call (server-side flag; never read from `_meta`): the router gate does not ask again
@@ -543,8 +565,10 @@ export class ToolExecutor {
     // `_fields` belongs to the gateway (projection requested by the agent) and never reaches the upstream.
     const projection = activeProjection(ctx.snapshot, tool.id);
     const { [AGENT_FIELDS_ARG]: agentFields, [OUTPUT_ARG]: outputMode, ...withRefs } = rawArgs as Record<string, unknown>;
-    // loop detection (F15.19) compares what the agent sent, without storing it
-    rec.argsHash(argsHash(await this.deps.pii.analyticsKey(ctx.tenantId), withRefs));
+    // loop detection (F15.19) compares what the agent sent, without storing it; the same hash binds
+    // a human approval to these arguments (ADR-031)
+    const sentHash = await this.bindingHash(ctx.tenantId, rawArgs);
+    rec.argsHash(sentHash);
     if (outputMode !== undefined && outputMode !== 'inline' && outputMode !== 'artifact') {
       throw new ValidationError(msg('proxy.invalidOutputMode', { arg: OUTPUT_ARG }));
     }
@@ -569,14 +593,17 @@ export class ToolExecutor {
       rec.subjectRefs(scanned.fingerprints.map((f) => ({ ...f, direction: 'request' as const })), scanned.truncated);
     }
     await rec.stage('validation', () => this.validate(tool, args));
-    await rec.stage('authz', () =>
+    const decision = await rec.stage('authz', () =>
       inSpan(this.deps.tracer, 'authz', ctx.traceCtx, { [LEGACY_ATTR.TOOL]: tool.name }, () => this.authorizeCall(ctx, tool, args, rec)),
     );
+    // human approval (ADR-031): after policy, before the router gate and any upstream byte
+    const obligation = this.approvalObligation(ctx, tool, decision);
+    const callCtx = obligation ? await rec.stage('authz', () => this.approve(ctx, tool, obligation, sentHash, args, rec)) : ctx;
     // tool router gate (ADR-025): after policy and validation, before any upstream byte; one gate per composite
-    if (this.deps.router?.gateApplies(ctx, tool)) await this.gate(ctx, tool, args, rec);
+    if (this.deps.router?.gateApplies(callCtx, tool)) await this.gate(callCtx, tool, args, rec);
 
     const res = await rec.stage('upstream', () =>
-      tool.kind === 'composite' ? this.runComposite(ctx, tool, args, rec) : this.invokeUpstream(ctx, tool, args, traffic),
+      tool.kind === 'composite' ? this.runComposite(callCtx, tool, args, rec) : this.invokeUpstream(callCtx, tool, args, traffic),
     );
     rec.upstream(res);
     if (ctx.capture) {
@@ -653,7 +680,7 @@ export class ToolExecutor {
    * Re-evaluates the policy with the arguments (never trusts the list alone) and applies obligations.
    * The decision (allow included) goes to the call's recorder.
    */
-  async authorizeCall(ctx: CallContext, tool: SnapshotTool, args: Record<string, unknown>, rec?: CallRecorder, step?: string): Promise<void> {
+  async authorizeCall(ctx: CallContext, tool: SnapshotTool, args: Record<string, unknown>, rec?: CallRecorder, step?: string): Promise<Decision> {
     const decision = authorize(ctx.snapshot, ctx.principal, tool, 'call', args);
     rec?.policy(decision, step);
     if (decision.effect !== 'allow') {
@@ -671,6 +698,53 @@ export class ToolExecutor {
         })),
       );
     }
+    return decision;
+  }
+
+  /**
+   * Approval the call needs (ADR-031): the obligation of its own policy decision and, for a
+   * composite, of every step that may need one (list mode), lifted to the composite so the human
+   * approves once, bound to the composite arguments. A role approver wins over `self`.
+   */
+  private approvalObligation(ctx: CallContext, tool: SnapshotTool, decision: Decision): ApprovalObligation | undefined {
+    const list: ApprovalObligation[] = decision.obligations.approval ? [decision.obligations.approval] : [];
+    if (tool.kind === 'composite') {
+      const comp = ctx.snapshot.composites.find((c) => c.toolId === tool.id);
+      const steps = (comp?.definition as { steps?: Array<{ tool?: unknown }> } | undefined)?.steps ?? [];
+      const byName = new Map(ctx.snapshot.tools.map((t) => [t.name, t]));
+      for (const step of steps) {
+        const st = typeof step.tool === 'string' ? byName.get(step.tool) : undefined;
+        const a = st ? authorize(ctx.snapshot, ctx.principal, st, 'list').obligations.approval : undefined;
+        if (a) list.push(a);
+      }
+    }
+    if (!list.length) return undefined;
+    const { conditional: _c, ...strict } = list.find((a) => a.approver === 'role') ?? list[0]!;
+    // the longest validity of a lifted step would outlive the composite rule: keep the shortest
+    return { ...strict, ttlSec: Math.min(...list.map((a) => a.ttlSec)) };
+  }
+
+  /** Approval stage: returns the context the call runs with, or throws `ApprovalRequired`. */
+  private async approve(
+    ctx: CallContext,
+    tool: SnapshotTool,
+    obligation: ApprovalObligation,
+    hash: string,
+    args: Record<string, unknown>,
+    rec: CallRecorder,
+  ): Promise<CallContext> {
+    if (!this.deps.approvals) {
+      rec.approval({ required: true, outcome: 'unavailable' });
+      throw new ApprovalRequired(msg('approval.unavailableReplay', { tool: tool.title ?? tool.name }), { required: true, outcome: 'unavailable' });
+    }
+    try {
+      const ok = await this.deps.approvals.enforce(ctx, tool, obligation, hash, args, rec.callId);
+      rec.approval({ required: true, outcome: 'approved', via: ok.via, ...(ok.requestId ? { requestId: ok.requestId } : {}) });
+    } catch (err) {
+      if (err instanceof ApprovalRequired) rec.approval(err.info);
+      throw err;
+    }
+    return { ...ctx, approval: { ...ctx.approval, granted: true } };
   }
 
   /** Calls the upstream (credential, circuit breaker, response limits). */
@@ -782,7 +856,12 @@ export class ToolExecutor {
           const stepCtx = { ...ctx, traceCtx: trace.setSpan(ctx.traceCtx ?? context.active(), stepSpan), signal: call.signal };
           try {
             await stepRec.stage('validation', () => this.validate(st, call.args));
-            await stepRec.stage('authz', () => this.authorizeCall(stepCtx, st, call.args, stepRec, call.stepId));
+            const stepDecision = await stepRec.stage('authz', () => this.authorizeCall(stepCtx, st, call.args, stepRec, call.stepId));
+            // a step that needs approval runs only under the composite's own (fails closed, ADR-031)
+            if (stepDecision.obligations.approval && !ctx.approval?.granted) {
+              stepRec.deny('approval_unavailable', { step: call.stepId, tool: st.name });
+              throw new Forbidden(msg('approval.stepNotCovered', { step: call.stepId }), { reason: 'approval_unavailable', step: call.stepId, tool: st.name });
+            }
             // a composite fans out: each step counts against its tool's limit, as a direct call would
             const rl = traffic.rateLimits;
             await this.deps.rateLimiter.check([{ scope: `tool ${st.name}`, key: `${ctx.tenantId}:tool:${st.id}`, limit: rl.tools[st.name] ?? rl.perTool }]);

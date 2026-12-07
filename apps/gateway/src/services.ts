@@ -18,6 +18,8 @@ import {
   SubjectRefsRepo,
   CompositesRepo,
   DebugCaptureMaintenance,
+  ApprovalMaintenance,
+  ApprovalsRepo,
   DebugCapturesRepo,
   CrawlRunsRepo,
   DriftEventsRepo,
@@ -55,6 +57,8 @@ import { CircuitBreaker, RateLimiter } from './proxy/guards';
 import { ArtifactService } from './proxy/artifacts';
 import { DebugCaptureService } from './proxy/debug-capture';
 import { PiiService } from './proxy/pii';
+import { RedisNonceStore } from './proxy/ui';
+import { ApprovalService } from './approvals/service';
 import { RestAdapter } from './proxy/rest-adapter';
 import { ArgValidator } from './proxy/validation';
 import { SessionStore } from './mcp/sessions';
@@ -101,6 +105,8 @@ export interface Repos {
   debugCaptures: DebugCapturesRepo;
   debugMaintenance: DebugCaptureMaintenance;
   agentAnalytics: AgentAnalyticsRepo;
+  approvals: ApprovalsRepo;
+  approvalMaintenance: ApprovalMaintenance;
 }
 
 export interface Services {
@@ -127,6 +133,8 @@ export interface Services {
   decisions: DecisionProviderFactory;
   /** Decision-model tool router; absent when `TOOL_ROUTER_ENABLED` is off (no behavior change). */
   router?: ToolRouter;
+  /** Human approval of calls covered by `require_approval` rules (ADR-031). */
+  approvals: ApprovalService;
   metrics: Metrics;
   tracing: TracingHandle;
   /** Analytics sink for call events (ADR-016). */
@@ -201,6 +209,8 @@ export function createRepos(db: Db, keyring: Keyring): Repos {
     debugCaptures: new DebugCapturesRepo(db),
     debugMaintenance: new DebugCaptureMaintenance(db),
     agentAnalytics: new AgentAnalyticsRepo(db),
+    approvals: new ApprovalsRepo(db),
+    approvalMaintenance: new ApprovalMaintenance(db),
   };
 }
 
@@ -273,6 +283,7 @@ export function createServices(
       })
     : undefined;
   if (router) registry.onInvalidate((tenantId) => router.forgetTenant(tenantId));
+  const approvals = new ApprovalService({ repo: repos.approvals, keyring, pii, adminUiUrl: config.ADMIN_UI_URL ?? config.PUBLIC_URL, logger });
   const executor = new ToolExecutor({
     adapter: new RestAdapter(credentialManager),
     validator: new ArgValidator(),
@@ -288,6 +299,8 @@ export function createServices(
     debug,
     allowPrivateNetworks: config.NETWORK_ALLOW_PRIVATE,
     ...(router ? { router } : {}),
+    approvals,
+    nonces: new RedisNonceStore(redis),
   });
   return {
     config,
@@ -310,6 +323,7 @@ export function createServices(
     llm: overrides.llm ?? createLlmProvider,
     decisions,
     ...(router ? { router } : {}),
+    approvals,
     metrics,
     tracing,
     callEvents,

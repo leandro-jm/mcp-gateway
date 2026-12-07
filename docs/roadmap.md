@@ -890,7 +890,7 @@ Objetivo: o risco de uma tool passa a ser classificado pelo servidor (`read`, `w
 - CA: a regra sozinha não dá acesso; condições em `args` decidem a obrigação; condição ilegível aplica a obrigação; a mais estrita vence.
 
 **F21.5 Aprovação na execução**
-- Migration 0029 (com down): `approval_requests` e `call_events.approval`; estágio `approval` depois do `authz`; pedido com prévia redigida e cifrada; consumo atômico preso ao hash dos argumentos; token do ADR-022 com hash dos argumentos e nonce no Redis; compostas; `CallEvent.approval`, auditoria e métrica; limpeza na manutenção.
+- Migration 0029 (com down): `approval_requests` e `call_events.approval`; estágio `approval` depois do `authz`; pedido com prévia redigida e cifrada; consumo atômico preso ao hash dos argumentos; token do ADR-022 com hash dos argumentos e nonce no Redis; compostas; `CallEvent.approval`, auditoria e métrica `mcp_approvals_total`; limpeza na manutenção; `ADMIN_UI_URL` para o link devolvido ao agente.
 - CA: sem aprovação o upstream não é chamado; aprovação vale uma execução e só para os mesmos argumentos; principal `service` com aprovador `self` é negado; o evento não carrega argumentos.
 
 **F21.6 Tela de aprovações**

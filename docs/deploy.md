@@ -59,6 +59,7 @@ Copie [`docker/prod.env.example`](../docker/prod.env.example) para `.env` (ou ca
 | `TOOL_ROUTER_ENABLED` | não | Habilita o roteador de tools com modelos de decisão (ADR-025); cada tenant ainda liga o seu em Configurações. **Padrão `false`.** Guia em `docs/tool-router/guia.md`. |
 | `DEBUG_CAPTURE_ENABLED` | não | Habilita a captura de debug de payloads (cifrada, 24 h, só `gateway-admin`). **Padrão `false`.** Exige S3. |
 | `DEBUG_CAPTURE_MAX_MINUTES`, `DEBUG_CAPTURE_RETENTION_HOURS` | não | Duração máxima de uma captura (60) e retenção dos itens (24). |
+| `ADMIN_UI_URL` | não | URL pública da Admin UI, usada nos links de aprovação humana devolvidos ao agente (ADR-031). Sem ela, vale `PUBLIC_URL`. |
 | `TRACE_UI_URL_TEMPLATE` | não | Link do explorador de chamadas para a UI de traces (ex.: `https://jaeger.empresa.com/trace/{traceId}`). |
 | `GATEWAY_PORT`, `ADMIN_UI_PORT` | não | Portas publicadas no host (padrão 4000 e 8080). |
 

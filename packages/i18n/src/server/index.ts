@@ -2,6 +2,7 @@ import { DEFAULT_LOCALE, type Locale } from '../locale';
 import { createTranslator, mergeCatalogs, type KeysOf, type Message, type Params } from '../messages';
 import { admin } from './admin';
 import { analytics } from './analytics';
+import { approval } from './approval';
 import { artifacts } from './artifacts';
 import { auth } from './auth';
 import { common, resource } from './common';
@@ -25,7 +26,7 @@ import { toolgen } from './toolgen';
 
 export type { ResourceName } from './common';
 
-const AREAS = [common, resource, auth, admin, proxy, pii, mcp, policy, composition, toolgen, crawler, db, config, projection, redaction, artifacts, importer, composer, llm, analytics, ui, router, oauth] as const;
+const AREAS = [common, resource, auth, admin, proxy, pii, mcp, policy, composition, toolgen, crawler, db, config, projection, redaction, artifacts, importer, composer, llm, analytics, ui, router, oauth, approval] as const;
 
 /** Every backend message key (Admin API, MCP data plane, crawler, pure packages). */
 export type ServerMessageKey = KeysOf<(typeof AREAS)[number]>;

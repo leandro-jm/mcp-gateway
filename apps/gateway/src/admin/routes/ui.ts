@@ -4,6 +4,7 @@ import { msg } from '@mcp-gateway/i18n/server';
 import { ProtocolError as McpProtocolError } from '@modelcontextprotocol/server';
 import { MCP_APPS_EXTENSION } from '@mcp-ui-kit/view-spec';
 import { uiRequestOf } from '../../proxy/ui';
+import { isInteractive } from '../../approvals/service';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Principal } from '../../auth/tokens';
 import { ProtocolError, type CallContext } from '../../proxy/executor';
@@ -143,6 +144,8 @@ export const uiRoutes: FastifyPluginAsyncZod<{ services: Services }> = async (ap
         sessionKey: `playground-${caller.sub}`,
         capture,
         identity: { endpoint: 'playground', sessionSource: 'principal' },
+        // a person trying their own call approves it by calling (`self` approver, ADR-031)
+        ...(isInteractive(caller, subject) ? { approval: { interactive: true } } : {}),
         ...(req.body.ui ? { client: { era: 'modern' as const, name: 'playground', extensions: [MCP_APPS_EXTENSION] } } : {}),
         ...(req.body.ui && uiRequestOf(req.body.meta) ? { ui: uiRequestOf(req.body.meta) } : {}),
       };
