@@ -138,6 +138,8 @@ export const sourceImportRoutes: FastifyPluginAsyncZod<{ services: Services }> =
           description: t.description,
           inputSchema: t.inputSchema,
           annotations: t.annotations as Record<string, unknown>,
+          effect: t.effect,
+          effectSource: t.effectSource,
         })),
       };
     },

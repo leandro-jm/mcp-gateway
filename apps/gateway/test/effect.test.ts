@@ -24,4 +24,9 @@ describe('effect sentence appended to tool descriptions', () => {
     expect(describeTool(tool({ readOnlyHint: true }, 'openapi', 'Lista colaboradores. Somente leitura.'), 'es')).toBe('Lista colaboradores. Somente leitura.');
     expect(describeTool(tool({ readOnlyHint: true }, 'openapi', ''), 'en')).toBe('Read-only.');
   });
+
+  it('the server-side effect wins over the annotations (ADR-031)', () => {
+    expect(describeTool({ ...tool({ readOnlyHint: false }), effect: 'financial' }, 'en')).toBe('Lista colaboradores. Moves money (payment or transfer).');
+    expect(describeTool({ ...tool({ readOnlyHint: false }), effect: 'external' }, 'pt-BR')).toBe('Lista colaboradores. Envia dados para fora do sistema.');
+  });
 });

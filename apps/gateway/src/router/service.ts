@@ -1,4 +1,4 @@
-import { effectiveNetworkPolicy, isGatewayError, RateLimited, readToolRouterSettings, type ToolRouterSettings } from '@mcp-gateway/core';
+import { effectiveNetworkPolicy, isGatewayError, isHighRisk, RateLimited, readToolRouterSettings, type ToolRouterSettings } from '@mcp-gateway/core';
 import type { DecisionSettingsRepo } from '@mcp-gateway/db';
 import {
   decisionCacheKey,
@@ -35,8 +35,9 @@ export function toRoutable(t: SnapshotTool): RoutableTool {
     name: t.name,
     title: t.title,
     description: t.description,
-    readOnly: Boolean(t.annotations.readOnlyHint),
-    destructive: Boolean(t.annotations.destructiveHint),
+    readOnly: t.effect === 'read',
+    // high-risk effects (ADR-031): what the gate and the prompt treat as destructive
+    destructive: isHighRisk(t.effect),
     tags: t.tags,
   };
 }
@@ -116,7 +117,7 @@ export class ToolRouter {
     if (!this.enabledFor(ctx, 'gate')) return false;
     const scope = this.settings(ctx).gate.scope;
     if (scope === 'all') return true;
-    return scope === 'destructive' ? Boolean(tool.annotations.destructiveHint) : !tool.annotations.readOnlyHint;
+    return scope === 'destructive' ? isHighRisk(tool.effect) : tool.effect !== 'read';
   }
 
   /** Drops the cached provider client (settings changed). */

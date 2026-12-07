@@ -1,4 +1,4 @@
-import { applyOverrides } from '@mcp-gateway/core';
+import { annotationsFromEffect, applyOverrides, effectiveEffect } from '@mcp-gateway/core';
 import type { ApiToken, CrawlRun, CredentialView, Policy, Source, Tenant, Tool, ToolVersion, User, VirtualServer } from '@mcp-gateway/db';
 import { isMessage, type Locale, type Params } from '@mcp-gateway/i18n';
 import { translate, type ServerMessage, type ServerMessageKey } from '@mcp-gateway/i18n/server';
@@ -68,6 +68,7 @@ export function renderIssues(issues: unknown, locale: Locale): Array<{ path: str
 
 export const toolDto = (t: Tool) => {
   const eff = applyOverrides(t);
+  const effect = effectiveEffect(t.effect, t.overrides);
   return {
     id: t.id,
     kind: t.kind,
@@ -79,7 +80,10 @@ export const toolDto = (t: Tool) => {
     operationRef: t.operationRef,
     inputSchema: eff.inputSchema,
     outputSchema: t.outputSchema,
-    annotations: t.annotations,
+    annotations: annotationsFromEffect(effect, t.annotations),
+    effect,
+    generatedEffect: t.effect,
+    effectSource: t.effectSource,
     state: t.state,
     specHash: t.specHash,
     version: t.version,

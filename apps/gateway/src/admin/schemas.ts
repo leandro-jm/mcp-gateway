@@ -1,4 +1,4 @@
-import { credentialInputSchema, CREDENTIAL_TYPES, TOOL_EFFECTS } from '@mcp-gateway/core';
+import { credentialInputSchema, CREDENTIAL_TYPES, EFFECT_SOURCES, TOOL_EFFECTS } from '@mcp-gateway/core';
 import { LOCALES } from '@mcp-gateway/i18n';
 import { z } from 'zod';
 
@@ -192,6 +192,8 @@ export const importPreviewSchema = z
         description: z.string(),
         inputSchema: jsonObject,
         annotations: jsonObject,
+        effect: z.enum(TOOL_EFFECTS),
+        effectSource: z.enum(EFFECT_SOURCES),
       }),
     ),
   })
@@ -248,6 +250,9 @@ export const toolSchema = z
       idempotentHint: z.boolean().optional(),
       openWorldHint: z.boolean().optional(),
     }),
+    effect: z.enum(TOOL_EFFECTS).describe('Effective effect (override or generated, ADR-031)'),
+    generatedEffect: z.enum(TOOL_EFFECTS).describe('Effect from the generator, before the override'),
+    effectSource: z.enum(EFFECT_SOURCES),
     state: toolStateEnum,
     specHash: z.string().nullable(),
     version: z.number().int(),
@@ -276,6 +281,11 @@ export const toolPatchSchema = z
     title: z.string().max(200).nullable().optional(),
     description: z.string().max(4000).nullable().optional(),
     inputSchema: jsonObject.nullable().optional().describe('JSON Merge Patch over the generated schema'),
+    effect: z
+      .enum(TOOL_EFFECTS)
+      .nullable()
+      .optional()
+      .describe('Effect override (ADR-031). Owners may only raise the severity; lowering it, or removing an override, needs gateway-admin'),
   })
   .describe('Owner overrides. `null` removes the field override.');
 

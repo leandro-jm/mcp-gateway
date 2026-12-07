@@ -12,6 +12,8 @@ const T = {
   create: { name: 'rh_marcacao_create', annotations: { readOnlyHint: false } },
   del: { name: 'rh_marcacao_delete', annotations: { readOnlyHint: false, destructiveHint: true } },
   fin: { name: 'fin_pagamentos_list', annotations: { readOnlyHint: true } },
+  pay: { name: 'fin_pagamento_create', annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, effect: 'financial' },
+  send: { name: 'rh_aviso_enviar', annotations: { readOnlyHint: false, openWorldHint: true }, effect: 'external' },
 } satisfies Record<string, ToolRef>;
 
 let n = 0;
@@ -85,6 +87,16 @@ const cases: Case[] = [
   { name: 'deny with unreadable conditions applies (fail closed)', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'rh_*' }), r({ subjectType: 'role', subject: 'agent', effect: 'deny', toolPattern: 'rh_*', conditions: { timeWindows: [{ start: '25h' }] } })], input: { tool: T.list }, effect: 'deny', reason: 'explicit_deny' },
   { name: 'generic patterns do not cover destructive tools', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: '*_*' }), r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: '?*' }), r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'r*' }), r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'rh*' })], input: { tool: T.del }, effect: 'deny' },
   { name: 'a pattern naming the destructive verb covers it', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: '*_delete' })], input: { tool: T.del }, effect: 'allow' },
+  // ---- effect (ADR-031)
+  { name: 'allow * does not cover a financial write', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: '*' })], input: { tool: T.pay }, effect: 'deny', reason: 'destructive_requires_explicit_allow' },
+  { name: 'allow * does not cover an external write', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: '*' })], input: { tool: T.send }, effect: 'deny', reason: 'destructive_requires_explicit_allow' },
+  { name: 'effect:financial selects and covers financial tools', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'effect:financial' })], input: { tool: T.pay }, effect: 'allow' },
+  { name: 'effect:financial does not match other effects', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'effect:financial' })], input: { tool: T.send }, effect: 'deny', reason: 'default_deny' },
+  { name: 'effect:read matches tools without an explicit effect by their annotations', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'effect:read' })], input: { tool: T.list }, effect: 'allow' },
+  { name: 'unknown effect selector matches nothing', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'effect:bogus' })], input: { tool: T.list }, effect: 'deny', reason: 'default_deny' },
+  { name: 'deny effect:external beats allow by name', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'rh_aviso_enviar' }), r({ subjectType: 'role', subject: 'agent', effect: 'deny', toolPattern: 'effect:external' })], input: { tool: T.send }, effect: 'deny', reason: 'explicit_deny' },
+  { name: 'legacy annotation:destructiveHint still covers financial', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'annotation:destructiveHint' })], input: { tool: T.pay }, effect: 'allow' },
+  { name: 'the effect wins over stale annotations', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: '*' })], input: { tool: { name: 'x_create', annotations: { readOnlyHint: false }, effect: 'financial' } }, effect: 'deny', reason: 'destructive_requires_explicit_allow' },
   { name: 'args array must be fully contained', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'rh_*', conditions: { args: ['args.unidades in claims.unidades'] } })], input: { tool: T.list, mode: 'call', args: { unidades: ['uni-1', 'uni-3'] } }, effect: 'deny' },
   { name: 'numeric comparison with literal', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'rh_*', conditions: { args: ['args.size lte 50'] } })], input: { tool: T.list, mode: 'call', args: { size: 50 } }, effect: 'allow' },
   { name: 'invalid condition ignores the rule', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'rh_*', conditions: { timeWindows: [{ start: '25h' }] } })], input: { tool: T.list }, effect: 'deny', reason: 'default_deny' },

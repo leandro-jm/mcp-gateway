@@ -221,7 +221,7 @@ export const compositeRoutes: FastifyPluginAsyncZod<{ services: Services }> = as
             locale: caller.locale,
           }
         : caller;
-      if (compTool.annotations.readOnlyHint !== true && !req.body.allowWrites) {
+      if (compTool.effect !== 'read' && !req.body.allowWrites) {
         throw new ValidationError(msg('admin.dryRunRequiresAllowWrites'));
       }
       const byName = new Map(snapshot.tools.map((t) => [t.name, t]));

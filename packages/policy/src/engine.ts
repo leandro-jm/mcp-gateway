@@ -1,4 +1,4 @@
-import { globMatch, globSpecificity, type ToolAnnotations } from '@mcp-gateway/core';
+import { effectFromAnnotations, globMatch, globSpecificity, isHighRisk, isToolEffect, type ToolAnnotations, type ToolEffect } from '@mcp-gateway/core';
 import { msg, type ServerMessage } from '@mcp-gateway/i18n/server';
 import { conditionsSchema, evalConstraint, inTimeWindow, type Conditions } from './conditions';
 
@@ -11,7 +11,10 @@ export interface PolicyRule {
   /** Subject value; `*` matches any subject of the type. */
   subject: string;
   effect: Effect;
-  /** Glob over the name (`rh_colaboradores_*`) or an `annotation:<hint>` selector (e.g. `annotation:readOnlyHint`). */
+  /**
+   * Glob over the name (`rh_colaboradores_*`), an `effect:<effect>` selector (`effect:financial`,
+   * ADR-031) or an `annotation:<hint>` selector (e.g. `annotation:readOnlyHint`).
+   */
   toolPattern: string;
   conditions?: unknown;
   priority?: number;
@@ -29,7 +32,11 @@ export interface Subject {
 export interface ToolRef {
   name: string;
   annotations: ToolAnnotations;
+  /** Server-side effect (ADR-031); derived from the annotations when absent. */
+  effect?: ToolEffect;
 }
+
+const effectOf = (tool: ToolRef): ToolEffect => tool.effect ?? effectFromAnnotations(tool.annotations);
 
 export type EvalMode = 'list' | 'call';
 
@@ -88,8 +95,15 @@ function subjectMatches(rule: PolicyRule, s: Subject): boolean {
 }
 
 const ANNOTATION_PREFIX = 'annotation:';
+export const EFFECT_PREFIX = 'effect:';
+
+const isSelector = (pattern: string) => pattern.startsWith(ANNOTATION_PREFIX) || pattern.startsWith(EFFECT_PREFIX);
 
 function toolMatches(pattern: string, tool: ToolRef): boolean {
+  if (pattern.startsWith(EFFECT_PREFIX)) {
+    const effect = pattern.slice(EFFECT_PREFIX.length);
+    return isToolEffect(effect) && effectOf(tool) === effect;
+  }
   if (pattern.startsWith(ANNOTATION_PREFIX)) {
     const hint = pattern.slice(ANNOTATION_PREFIX.length) as keyof ToolAnnotations;
     return tool.annotations[hint] === true;
@@ -98,11 +112,14 @@ function toolMatches(pattern: string, tool: ToolRef): boolean {
 }
 
 /**
- * An allow only covers a destructive tool if it names the tool or uses its own pattern, with
- * enough literal text to say what it targets (`rh_marcacao_*`, `*_delete`), never a generic
- * one (`*`, `*_*`, `?*`, `a*`).
+ * An allow only covers a high-risk tool (ADR-031) if it names the tool or uses its own pattern,
+ * with enough literal text to say what it targets (`rh_marcacao_*`, `*_delete`), never a generic
+ * one (`*`, `*_*`, `?*`, `a*`), or if it selects that risk on purpose: `effect:<effect>`, or the
+ * legacy `annotation:destructiveHint` (which matches destructive and financial tools).
+ * The pattern already matched the tool, so a selector here always names the tool's own risk.
  */
-function coversDestructive(pattern: string): boolean {
+function coversHighRisk(pattern: string): boolean {
+  if (pattern.startsWith(EFFECT_PREFIX)) return true;
   if (pattern.startsWith(ANNOTATION_PREFIX)) return pattern === `${ANNOTATION_PREFIX}destructiveHint`;
   return pattern.replace(/[*?]/g, '').length >= MIN_DESTRUCTIVE_LITERALS;
 }
@@ -111,7 +128,7 @@ const MIN_DESTRUCTIVE_LITERALS = 3;
 
 function specificity(rule: PolicyRule): number {
   const subjectWeight = { user: 400, client: 300, group: 200, role: 100 }[rule.subjectType] - (rule.subject === '*' ? 50 : 0);
-  const toolWeight = rule.toolPattern.startsWith(ANNOTATION_PREFIX) ? 1 : globSpecificity(rule.toolPattern);
+  const toolWeight = isSelector(rule.toolPattern) ? 1 : globSpecificity(rule.toolPattern);
   return toolWeight * 1000 + subjectWeight;
 }
 
@@ -155,13 +172,14 @@ function checkConditions(c: Conditions, input: EvalInput, effect: PolicyRule['ef
  * 1. default deny;
  * 2. an applicable explicit `deny` beats any `allow`;
  * 3. an applicable `allow` grants access (the most specific rule is reported);
- * 4. tools with `destructiveHint` require an explicit allow by name or pattern (`*` does not cover them);
+ * 4. high-risk tools (external, destructive, financial; ADR-031) require an explicit allow by name,
+ *    pattern or effect selector (`*` does not cover them);
  * 5. conditions: time window and args constraints. In `list`, args constraints stay
  *    pending: a conditional allow shows the tool, a conditional deny does not hide it.
  */
 export function evaluate(rules: PolicyRule[], input: EvalInput): Decision {
   const trace: RuleTrace[] = [];
-  const destructive = input.tool.annotations.destructiveHint === true;
+  const highRisk = isHighRisk(effectOf(input.tool));
   const allows: Array<{ rule: PolicyRule; conditions: Conditions }> = [];
   const denies: Array<{ rule: PolicyRule; conditions: Conditions }> = [];
   let blockedByDestructive = false;
@@ -187,7 +205,7 @@ export function evaluate(rules: PolicyRule[], input: EvalInput): Decision {
       if (applies) denies.push({ rule, conditions: parsed.data });
       continue;
     }
-    if (destructive && !coversDestructive(rule.toolPattern)) {
+    if (highRisk && !coversHighRisk(rule.toolPattern)) {
       trace.push({ ruleId: rule.id, effect: 'allow', matched: false, note: msg('policy.genericAllowSkipsDestructive') });
       blockedByDestructive = true;
       continue;

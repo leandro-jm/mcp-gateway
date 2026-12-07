@@ -7,6 +7,8 @@ export const mcp = defineMessages('mcp', {
     'mcp.effectReadOnly': 'Read-only.',
     'mcp.effectWrites': 'Modifies data.',
     'mcp.effectDestructive': 'Modifies data (destructive operation).',
+    'mcp.effectExternal': 'Sends data outside the system.',
+    'mcp.effectFinancial': 'Moves money (payment or transfer).',
     // Omni meta-tools
     'mcp.searchToolsTitle': 'Search tools',
     'mcp.searchToolsDescription':
@@ -83,6 +85,8 @@ export const mcp = defineMessages('mcp', {
     'mcp.effectReadOnly': 'Somente leitura.',
     'mcp.effectWrites': 'Altera dados.',
     'mcp.effectDestructive': 'Altera dados (operação destrutiva).',
+    'mcp.effectExternal': 'Envia dados para fora do sistema.',
+    'mcp.effectFinancial': 'Movimenta dinheiro (pagamento).',
     'mcp.searchToolsTitle': 'Buscar tools',
     'mcp.searchToolsDescription':
       'Busca, em linguagem natural, as tools disponíveis para você neste gateway (centenas de APIs). ' +
@@ -154,6 +158,8 @@ export const mcp = defineMessages('mcp', {
     'mcp.effectReadOnly': 'Solo lectura.',
     'mcp.effectWrites': 'Modifica datos.',
     'mcp.effectDestructive': 'Modifica datos (operación destructiva).',
+    'mcp.effectExternal': 'Envía datos fuera del sistema.',
+    'mcp.effectFinancial': 'Mueve dinero (pagos o transferencias).',
     'mcp.searchToolsTitle': 'Buscar tools',
     'mcp.searchToolsDescription':
       'Busca, en lenguaje natural, las tools disponibles para usted en este gateway (cientos de APIs). ' +

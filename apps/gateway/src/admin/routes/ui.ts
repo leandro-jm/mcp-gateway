@@ -120,7 +120,7 @@ export const uiRoutes: FastifyPluginAsyncZod<{ services: Services }> = async (ap
       // own read-only tools, never as gateway-admin, and the audit keeps their identity.
       if (!admin) {
         if (!canManageTool(caller, tool)) throw new Forbidden(msg('admin.toolManageForbidden', { team: tool.ownerTeam ?? msg('admin.noTeam') }));
-        if (tool.annotations?.readOnlyHint !== true) throw new Forbidden(msg('admin.playgroundReadOnly'));
+        if (tool.effect !== 'read') throw new Forbidden(msg('admin.playgroundReadOnly'));
         if (req.body.subject?.roles.includes(ROLE.admin)) throw new Forbidden(msg('admin.playgroundAdminSubject'));
       }
       const subject: Principal = req.body.subject

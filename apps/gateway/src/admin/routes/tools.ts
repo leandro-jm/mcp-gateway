@@ -1,4 +1,4 @@
-import { canTransition, Forbidden, targetState, ValidationError, type ToolAction, type ToolOverrides } from '@mcp-gateway/core';
+import { canTransition, effectiveEffect, effectSeverity, Forbidden, targetState, ValidationError, type ToolAction, type ToolOverrides } from '@mcp-gateway/core';
 import type { Tool } from '@mcp-gateway/db';
 import { msg } from '@mcp-gateway/i18n/server';
 import type { FastifyRequest } from 'fastify';
@@ -74,6 +74,12 @@ export const toolRoutes: FastifyPluginAsyncZod<{ services: Services }> = async (
       // Policies match the effective name: renaming would let an owner aim at another rule's pattern.
       if (req.body.name !== undefined && (req.body.name ?? undefined) !== current.name && !isAdmin(principal)) {
         throw new Forbidden(msg('admin.renameAdminOnly'));
+      }
+      // The effect drives policy (ADR-031): owners may raise it, never lower it.
+      if (req.body.effect !== undefined && !isAdmin(principal)) {
+        const before = effectiveEffect(tool.effect, current);
+        const after = req.body.effect ?? tool.effect;
+        if (effectSeverity(after) < effectSeverity(before)) throw new Forbidden(msg('admin.effectLowerAdminOnly'));
       }
       const next: Record<string, unknown> = { ...current };
       for (const [k, v] of Object.entries(req.body)) {

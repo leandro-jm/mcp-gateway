@@ -92,7 +92,7 @@ describe('per-tool authorization in the data plane (F4.3)', () => {
     expect(b).toMatchObject({ effect: 'deny', reason: 'explicit_deny', rule: { effect: 'deny', toolPattern: 'rh_escalas_list' } });
     const c = await sim({ subject: { clientId: 'ponto-bot' }, tool: 'rh_marcacao_delete' });
     expect(c).toMatchObject({ effect: 'deny', reason: 'destructive_requires_explicit_allow' });
-    expect(c.trace[0].note).toContain('destructive');
+    expect(c.trace[0].note).toContain('high-risk');
     const d = await sim({ subject: { groups: ['gestores'], claims: { unidades: ['uni-1'] } }, tool: 'rh_colaboradores_list', args: { unidade_id: 'uni-2' } });
     expect(d).toMatchObject({ effect: 'deny', reason: 'conditions_not_met' });
     expect(d.explanation).toContain('args.unidade_id in claims.unidades');

@@ -8,7 +8,7 @@ import type { Decision, PlaygroundResult, Projection, Tool, ToolVersion } from '
 import { getLocale, useT } from '../i18n';
 import { useInvalidate } from '../lib/hooks';
 import { usePagination } from '../lib/pagination';
-import { DECISION_LABEL, DRIFT_KIND_LABEL, enumLabel, TOOL_KIND_LABEL, TOOL_STATE_LABEL } from '../lib/labels';
+import { DECISION_LABEL, DRIFT_KIND_LABEL, EFFECT_SOURCE_LABEL, effectSeverity, enumLabel, isHighRiskEffect, TOOL_EFFECT_LABEL, TOOL_EFFECTS, TOOL_KIND_LABEL, TOOL_STATE_LABEL, type ToolEffect } from '../lib/labels';
 import { rich } from '../lib/rich';
 import { argsSkeleton, lines, parseJson } from '../lib/schema';
 import { DiffView } from './DiffView';
@@ -81,8 +81,7 @@ export function ToolDrawer({ toolId, onClose }: { toolId: string; onClose(): voi
           <div className="chips">
             <StateBadge state={tl.state} />
             <KindBadge kind={tl.kind} />
-            {tl.annotations.readOnlyHint && <Badge kind="ok">{t('common.annotationReadOnly')}</Badge>}
-            {tl.annotations.destructiveHint && <Badge kind="destructive">{t('common.annotationDestructive')}</Badge>}
+            <EffectBadge effect={tl.effect} />
             {tl.operationRef && (
               <span className="mono muted" style={{ fontSize: 13 }}>
                 {tl.operationRef.method} {tl.operationRef.path}
@@ -180,6 +179,7 @@ function Overview({ tool }: { tool: Tool }) {
           </button>
         </div>
       </div>
+      <EffectPanel tool={tool} />
       <div className="split panel">
         <div className="panel-body">
           <div className="label" style={{ marginBottom: 8 }}>
@@ -483,6 +483,70 @@ function TestTab({ tool }: { tool: Tool }) {
           <JsonView value={run.data.final} maxHeight={360} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** Server-side effect badge (ADR-031): read is ok, high-risk effects stand out, plain writes are neutral. */
+export function EffectBadge({ effect }: { effect: ToolEffect }) {
+  const t = useT();
+  const kind = effect === 'read' ? 'ok' : isHighRiskEffect(effect) ? 'destructive' : undefined;
+  return <Badge {...(kind ? { kind } : {})}>{enumLabel(t, TOOL_EFFECT_LABEL, effect)}</Badge>;
+}
+
+/** Effect override: owners may only raise the severity; gateway-admin may also lower or reset it. */
+function EffectPanel({ tool }: { tool: Tool }) {
+  const t = useT();
+  const { me } = useSession();
+  const invalidate = useInvalidate();
+  const toast = useToast();
+  const overridden = typeof (tool.overrides as { effect?: unknown }).effect === 'string';
+  const [effect, setEffect] = useState<ToolEffect>(tool.effect);
+  useEffect(() => setEffect(tool.effect), [tool.effect]);
+  const allowed = TOOL_EFFECTS.filter((e) => me.isAdmin || effectSeverity(e) >= effectSeverity(tool.effect));
+  const save = useMutation({
+    mutationFn: (value: ToolEffect | null) => api<Tool>(`/tools/${tool.id}`, { method: 'PATCH', body: { effect: value } }),
+    onSuccess: () => {
+      toast('ok', t('toolDrawer.effectSaved'));
+      void invalidate('tool', tool.id);
+      void invalidate('tools');
+    },
+  });
+  return (
+    <div className="panel">
+      <div className="panel-head">
+        <span className="panel-title">{t('toolDrawer.effectTitle')}</span>
+        <span className="hint">{t('toolDrawer.effectHint')}</span>
+      </div>
+      <div className="panel-body stack">
+        <div className="chips">
+          <EffectBadge effect={tool.effect} />
+          <span className="muted" style={{ fontSize: 13 }}>
+            {t('toolDrawer.effectGenerated', { effect: enumLabel(t, TOOL_EFFECT_LABEL, tool.generatedEffect), source: enumLabel(t, EFFECT_SOURCE_LABEL, tool.effectSource) })}
+          </span>
+          {overridden && <Badge>{t('toolDrawer.effectOverridden')}</Badge>}
+        </div>
+        <Field label={t('toolDrawer.effectTitle')} {...(me.isAdmin ? {} : { hint: t('toolDrawer.effectLowerAdminOnly') })}>
+          <select className="input" value={effect} onChange={(e) => setEffect(e.target.value as ToolEffect)} aria-label={t('toolDrawer.effectTitle')}>
+            {allowed.map((e) => (
+              <option key={e} value={e}>
+                {enumLabel(t, TOOL_EFFECT_LABEL, e)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <ErrorBox error={save.error} />
+        <div className="chips">
+          <button className="btn primary" onClick={() => save.mutate(effect)} disabled={save.isPending || effect === tool.effect}>
+            {t('toolDrawer.saveEffect')}
+          </button>
+          {me.isAdmin && overridden && (
+            <button className="btn" onClick={() => save.mutate(null)} disabled={save.isPending}>
+              {t('toolDrawer.resetEffect')}
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

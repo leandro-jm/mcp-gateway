@@ -1,3 +1,4 @@
+import type { ToolEffect } from '../lib/labels';
 import type { Locale } from '@mcp-gateway/i18n';
 
 export type ToolState = 'disabled' | 'enabled' | 'deprecated' | 'removed';
@@ -69,7 +70,11 @@ export interface Tool {
   operationRef: { method: string; path: string; operationId?: string } | null;
   inputSchema: Record<string, unknown>;
   outputSchema: Record<string, unknown> | null;
-  annotations: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean };
+  annotations: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
+  /** Effective effect (override or generated, ADR-031). */
+  effect: ToolEffect;
+  generatedEffect: ToolEffect;
+  effectSource: 'method' | 'heuristic' | 'spec' | 'manual' | 'composite';
   state: ToolState;
   version: number;
   ownerTeam: string | null;
@@ -128,7 +133,7 @@ export interface ImportPreview {
     toolName: string | null;
     skipped: 'deprecated' | 'x-mcp-ignore' | null;
   }>;
-  tools: Array<{ operationKey: string; name: string; title: string; description: string; inputSchema: Record<string, unknown>; annotations: Record<string, unknown> }>;
+  tools: Array<{ operationKey: string; name: string; title: string; description: string; inputSchema: Record<string, unknown>; annotations: Record<string, unknown>; effect: ToolEffect }>;
 }
 
 export interface ImportResult {
