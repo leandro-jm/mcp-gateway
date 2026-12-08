@@ -82,7 +82,7 @@ describe('MCP events: events/list and events/poll (F22.4, ADR-032)', () => {
     }
     const list = await rpc<{ events: Array<Record<string, unknown>> }>(base, token, 'events/list');
     expect(list.result?.events).toEqual([
-      expect.objectContaining({ name: APPROVAL_EVENT, title: 'Approval updated', delivery: ['poll'], inputSchema: expect.any(Object), payloadSchema: expect.any(Object) }),
+      expect.objectContaining({ name: APPROVAL_EVENT, title: 'Approval updated', delivery: ['poll', 'push'], inputSchema: expect.any(Object), payloadSchema: expect.any(Object) }),
     ]);
   });
 

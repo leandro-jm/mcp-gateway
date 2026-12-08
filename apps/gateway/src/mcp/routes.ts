@@ -18,6 +18,7 @@ import { outcomeHandler, parseOutcome, reportOutcome } from './outcomes';
 import { createMcpServer } from './server';
 import { INTENT_HEADER, intentOf, withHeaderTrace } from './call-context';
 import { classify, McpSurface } from './surface';
+import { isStreamRequest } from './events/protocol';
 import { clientInfoOf, isStatelessSessionId, issueSessionId, parseSessionId, type AgentInfo } from './session-id';
 
 export interface McpRouteDeps {
@@ -44,8 +45,11 @@ function createSurfaces(deps: McpRouteDeps): Surfaces {
     events: deps.services.events,
   };
   return {
-    native: new McpSurface((ctx) => createMcpServer(deps.executor, ctx, deps.services.artifacts, outcomeHandler(deps.services), deps.services.router, deps.services.events)),
-    omni: new McpSurface((ctx) => createOmniServer(omniDeps, () => ctx, { dynamic: false, discovered: new Set() })),
+    native: new McpSurface(
+      (ctx) => createMcpServer(deps.executor, ctx, deps.services.artifacts, outcomeHandler(deps.services), deps.services.router, deps.services.events),
+      { streams: isStreamRequest },
+    ),
+    omni: new McpSurface((ctx) => createOmniServer(omniDeps, () => ctx, { dynamic: false, discovered: new Set() }), { streams: isStreamRequest }),
     observability: new McpSurface((ctx) => createObservabilityServer(deps.services, ctx)),
   };
 }
@@ -297,6 +301,10 @@ async function handleObservability(deps: McpRouteDeps, surfaces: Surfaces, req: 
 
 export async function mcpRoutes(app: FastifyInstance, deps: McpRouteDeps): Promise<void> {
   const surfaces = createSurfaces(deps);
+  // open event streams end with their final frame before the HTTP server waits on connections (ADR-032 §5)
+  app.addHook('preClose', async () => {
+    await deps.services.events.streams?.close();
+  });
   app.addHook('onClose', async () => {
     await Promise.all([surfaces.native.close(), surfaces.omni.close(), surfaces.observability.close()]);
   });

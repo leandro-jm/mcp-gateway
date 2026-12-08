@@ -58,6 +58,8 @@ export const gatewayConfigSchema = z.object({
 
   /** Decision-model tool router (F19, ADR-025). Off: the router is not even created. */
   TOOL_ROUTER_ENABLED: envBool(false),
+  /** Open `events/stream` requests one replica accepts (ADR-032, T24); each tenant also caps per subject. */
+  EVENTS_MAX_STREAMS_PER_REPLICA: z.coerce.number().int().min(1).max(100_000).default(2_000),
 
   /** OpenTelemetry traces (OTLP/HTTP). Without an endpoint, spans are not exported. */
   OTEL_EXPORTER_OTLP_ENDPOINT: z.url().optional(),

@@ -60,6 +60,7 @@ import { DebugCaptureService } from './proxy/debug-capture';
 import { PiiService } from './proxy/pii';
 import { ApprovalService } from './approvals/service';
 import { EventsService } from './mcp/events/service';
+import { EventStreams } from './mcp/events/stream';
 import { RestAdapter } from './proxy/rest-adapter';
 import { ArgValidator } from './proxy/validation';
 import { SessionStore } from './mcp/sessions';
@@ -318,7 +319,16 @@ export function createServices(
     executor,
     metrics,
     approvalUrl: (id) => approvals.urlOf(id),
-    delivery: ['poll'],
+  });
+  events.streams = new EventStreams({
+    events,
+    redis,
+    verifier,
+    registry,
+    executor,
+    metrics,
+    logger,
+    maxPerReplica: config.EVENTS_MAX_STREAMS_PER_REPLICA,
   });
   return {
     config,
@@ -357,6 +367,7 @@ export function createServices(
     },
     async close() {
       await this.sessions.closeAll();
+      await events.streams?.close();
       await registry.stop();
       await crawl.close();
       artifacts.close();

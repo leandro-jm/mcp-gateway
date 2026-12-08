@@ -26,7 +26,7 @@ export function eventsExtensions(events: EventsService | undefined, ctx: CallCon
 }
 
 /**
- * `events/list` and `events/poll` on a per-request server. Not registered for 2025-era clients or
+ * `events/list`, `events/poll` and `events/stream` on a per-request server. Not registered for 2025-era clients or
  * tenants without events, so those get the SDK's `-32601` (spec: Fallback).
  */
 export function registerEvents(server: Server, events: EventsService | undefined, ctx: CallContext): void {
@@ -40,5 +40,12 @@ export function registerEvents(server: Server, events: EventsService | undefined
   server.setRequestHandler(EVENTS_METHOD.poll, anyParams, async (params, h) => {
     const reqCtx = forRequest(ctx, requestInfo(h));
     return guarded(reqCtx, () => events.poll(reqCtx, parseSubscriptionParams(EVENTS_METHOD.poll, params))) as never;
+  });
+  const streams = events.streams;
+  if (!streams) return;
+  // answered through the surface's streaming handler (`responseMode: 'auto'`, see `isStreamRequest`)
+  server.setRequestHandler(EVENTS_METHOD.stream, anyParams, async (params, h) => {
+    const reqCtx = forRequest(ctx, requestInfo(h));
+    return guarded(reqCtx, () => streams.serve(reqCtx, parseSubscriptionParams(EVENTS_METHOD.stream, params), h)) as never;
   });
 }

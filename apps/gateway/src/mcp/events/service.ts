@@ -18,6 +18,7 @@ import type { CallContext, ToolExecutor } from '../../proxy/executor';
 import type { RateLimiter } from '../../proxy/guards';
 import type { Metrics } from '../../telemetry/metrics';
 import { APPROVAL_EVENT, approvalArguments, approvalDescriptor, approvalOccurrence } from './approvals';
+import type { EventStreams } from './stream';
 import { EVENTS_EXTENSION, EventsError, type DeliveryMode, type EventDescriptor, type EventOccurrence, type PollResult, type SubscriptionParams } from './protocol';
 
 export interface EventsServiceDeps {
@@ -29,8 +30,6 @@ export interface EventsServiceDeps {
   metrics: Metrics;
   /** Link to an approval in the Admin UI. */
   approvalUrl: (id: string) => string;
-  /** Delivery modes offered (push joins when the stream hub is running). */
-  delivery: DeliveryMode[];
 }
 
 /** A subscription resolved against the catalog and the caller: what to read, for whom. */
@@ -51,10 +50,13 @@ export interface PositionedOccurrence {
  * the push hub share it, so both modes see the same occurrences, ids and cursors.
  */
 export class EventsService {
+  /** Push delivery (`events/stream`), attached once the replica's stream hub exists. */
+  streams: EventStreams | undefined;
+
   constructor(private readonly deps: EventsServiceDeps) {}
 
   get delivery(): DeliveryMode[] {
-    return this.deps.delivery;
+    return this.streams ? ['poll', 'push'] : ['poll'];
   }
 
   /** Served to this request? Only 2026-07-28 clients of tenants that turned events on. */
@@ -68,7 +70,7 @@ export class EventsService {
   }
 
   list(ctx: CallContext): EventDescriptor[] {
-    return [approvalDescriptor(ctx.principal.locale, this.deps.delivery)];
+    return [approvalDescriptor(ctx.principal.locale, this.delivery)];
   }
 
   recordList(ctx: CallContext): void {
