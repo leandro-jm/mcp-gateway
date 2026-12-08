@@ -179,4 +179,56 @@ describe('MCP events: events/list and events/poll (F22.4, ADR-032)', () => {
     const other = await h.token({ tenant: 'globex', sub: 'ev-user', roles: ['agent'] });
     expect((await rpc(base, other, 'events/list')).error?.code).toBe(-32601);
   });
+
+  it('tells a client that declared the extension it can subscribe to the pending approval (F22.7)', async () => {
+    await setEvents({ enabled: true });
+    const hinted = await h.token({ tenant: 'acme', sub: 'ev-hint', roles: ['agent'] });
+    const call = async (capabilities: Record<string, unknown>) => {
+      const c = await modernMcpClient(base, hinted, '/mcp', { capabilities: capabilities as never });
+      try {
+        return errorPayload((await c.callTool({ name: 'rh_marcacao_delete', arguments: { id: up.data.marcacoes[0]!.id } })) as never);
+      } finally {
+        await c.close();
+      }
+    };
+    const withExt = await call({ extensions: { [EVENTS_EXTENSION]: {} } });
+    const approvalId = (withExt.details as { approvalId: string }).approvalId;
+    expect(withExt.details).toMatchObject({ subscribe: { event: APPROVAL_EVENT, arguments: { approvalId } } });
+    expect(withExt.message).toContain(`subscribe to the ${APPROVAL_EVENT} event with approvalId ${approvalId}`);
+
+    const without = await call({});
+    expect(without.details).not.toHaveProperty('subscribe');
+    expect(without.message).not.toContain(APPROVAL_EVENT);
+
+    await setEvents(undefined);
+    const off = await call({ extensions: { [EVENTS_EXTENSION]: {} } });
+    expect(off.details).not.toHaveProperty('subscribe');
+  });
+
+  it('admins read and change the events settings in the Admin API, validated and audited (F22.7)', async () => {
+    const admin = await h.adminToken('acme');
+    const owner = await h.token({ roles: ['tool-owner'], tenant: 'acme', sub: 'ev-owner' });
+    const api = (method: 'GET' | 'PUT', token: string, body?: unknown) =>
+      h.app.inject({ method, url: '/admin/v1/settings/events', headers: { authorization: `Bearer ${token}`, 'x-tenant': 'acme' }, ...(body ? { payload: body as object } : {}) });
+
+    await setEvents(undefined);
+    expect((await api('GET', admin)).json()).toEqual({ enabled: false, pollIntervalMs: 5000, pollsPerMinute: 120, maxStreamsPerSubject: 5 });
+    expect((await api('GET', owner)).statusCode).toBe(403);
+    expect((await api('PUT', owner, { enabled: true })).statusCode).toBe(403);
+
+    const bad = await api('PUT', admin, { enabled: true, pollIntervalMs: 10 });
+    expect(bad.statusCode).toBe(400);
+    expect(JSON.stringify(bad.json())).toContain('events.pollIntervalMs');
+
+    const ok = await api('PUT', admin, { enabled: true, pollIntervalMs: 2000 });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ enabled: true, pollIntervalMs: 2000 });
+    const [audit] = await h.services.repos.audit.list(seeded.tenantId, { action: 'settings.events.update', limit: 1 });
+    expect(audit).toMatchObject({ decision: 'applied', details: { enabled: true } });
+
+    // the data plane picks the change up
+    await h.services.registry.invalidate(seeded.tenantId);
+    expect((await poll(token)).result?.nextPollMs).toBe(2000);
+    await setEvents({ enabled: true });
+  });
 });

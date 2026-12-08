@@ -1,4 +1,4 @@
-import { assertOutboundUrl, GatewayError, OutboundBlocked, ValidationError } from '@mcp-gateway/core';
+import { assertOutboundUrl, eventSettingsSchema, GatewayError, OutboundBlocked, readEventSettings, ValidationError } from '@mcp-gateway/core';
 import type { LlmSettingsView } from '@mcp-gateway/db';
 import { msg, translate } from '@mcp-gateway/i18n/server';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
@@ -7,7 +7,7 @@ import { LLM_NOT_CONFIGURED, llmNetworkPolicy } from '../../llm/tenant';
 import { requestLocale } from '../../i18n';
 import type { Services } from '../../services';
 import { isAdmin, requirePrincipal, resolveTenantId, ROLE } from '../auth';
-import { errorResponses, llmSettingsPutSchema, llmSettingsSchema, llmSettingsTestSchema, llmTestResultSchema, noContent } from '../schemas';
+import { errorResponses, jsonObject, llmSettingsPutSchema, llmSettingsSchema, llmSettingsTestSchema, llmTestResultSchema, noContent } from '../schemas';
 
 type LlmSettingsPut = z.output<typeof llmSettingsPutSchema>;
 
@@ -113,6 +113,29 @@ export const settingsRoutes: FastifyPluginAsyncZod<{ services: Services }> = asy
         if (!(err instanceof GatewayError)) throw err;
         return { ok: false, latencyMs: Date.now() - started, error: translate(err.msg, requestLocale(req)) };
       }
+    },
+  });
+
+  // MCP events (F22, ADR-032): off by default; read leniently by the data plane, validated here
+  app.get('/settings/events', {
+    config: admin,
+    schema: { tags, summary: 'MCP events of the tenant (enabled, poll interval, poll and stream limits)', response: { 200: jsonObject, ...errorResponses } },
+    handler: async (req) => readEventSettings((await services.repos.tenants.get(await resolveTenantId(services, req))).settings),
+  });
+
+  app.put('/settings/events', {
+    config: admin,
+    schema: { tags, summary: 'Updates the MCP events settings', body: jsonObject, response: { 200: jsonObject, ...errorResponses } },
+    handler: async (req) => {
+      const tenantId = await resolveTenantId(services, req);
+      const parsed = eventSettingsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new ValidationError(msg('admin.invalidSettings'), parsed.error.issues.map((i) => ({ path: ['events', ...i.path].join('.'), message: i.message })));
+      }
+      const tenant = await services.repos.tenants.get(tenantId);
+      await services.repos.tenants.update(tenantId, { settings: { ...tenant.settings, events: parsed.data } });
+      await services.repos.audit.record(tenantId, { action: 'settings.events.update', subject: requirePrincipal(req).sub, decision: 'applied', details: { enabled: parsed.data.enabled } });
+      return parsed.data;
     },
   });
 };

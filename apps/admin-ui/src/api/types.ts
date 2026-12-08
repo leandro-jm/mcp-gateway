@@ -476,6 +476,14 @@ export interface SubjectAccessReport {
   possibleMatches: SubjectAccessRow[];
 }
 
+/** MCP events of the tenant (ADR-032). */
+export interface EventSettings {
+  enabled: boolean;
+  pollIntervalMs: number;
+  pollsPerMinute: number;
+  maxStreamsPerSubject: number;
+}
+
 export interface ObservabilitySettings {
   tracePropagation: { inbound: boolean; outbound: boolean };
   issueSessionId: boolean;

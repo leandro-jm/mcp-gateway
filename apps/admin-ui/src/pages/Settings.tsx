@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { Activity, Palette, PlugZap, Route, Sparkles } from 'lucide-react';
+import { Activity, BellRing, Palette, PlugZap, Route, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import type { LlmProvider, LlmSettings, LlmTestResult, ObservabilitySettings } from '../api/types';
@@ -9,6 +9,7 @@ import { Badge, ErrorBox, Field, fmtDate, PageHeader, Tabs } from '../components
 import { useT, type UiMessageKey } from '../i18n';
 import { useInvalidate, useTenantQuery } from '../lib/hooks';
 import { AppearancePanel } from './AppearancePanel';
+import { EventsPanel } from './EventsPanel';
 import { OAuthPanel } from './OAuthPanel';
 import { ToolRouterPanel } from './ToolRouterPanel';
 
@@ -36,7 +37,7 @@ const fromSettings = (s: LlmSettings | undefined): Form => ({
   removeKey: false,
 });
 
-type SettingsTab = 'llm' | 'observability' | 'appearance' | 'router' | 'oauth';
+type SettingsTab = 'llm' | 'observability' | 'appearance' | 'router' | 'oauth' | 'events';
 
 /** Help text of each settings tab, shown by the (?) at the end of the tab row. */
 const SETTINGS_HELP = {
@@ -45,9 +46,10 @@ const SETTINGS_HELP = {
   appearance: 'views.help',
   router: 'router.help',
   oauth: 'oauth.help',
+  events: 'events.help',
 } as const satisfies Record<SettingsTab, UiMessageKey>;
 
-/** Tenant settings (gateway-admin): Composer LLM (ADR-015), observability (ADR-016), appearance (ADR-022), tool router (ADR-025) and app connections (ADR-030). */
+/** Tenant settings (gateway-admin): Composer LLM (ADR-015), observability (ADR-016), appearance (ADR-022), tool router (ADR-025), app connections (ADR-030) and MCP events (ADR-032). */
 export function SettingsPage() {
   const t = useT();
   const [tab, setTab] = useState<SettingsTab>('llm');
@@ -61,6 +63,7 @@ export function SettingsPage() {
           { id: 'appearance', label: t('views.appearance'), icon: <Palette size={20} /> },
           { id: 'router', label: t('router.tab'), icon: <Route size={20} /> },
           { id: 'oauth', label: t('oauth.tab'), icon: <PlugZap size={20} /> },
+          { id: 'events', label: t('events.tab'), icon: <BellRing size={20} /> },
         ]}
         value={tab}
         onChange={setTab}
@@ -74,8 +77,10 @@ export function SettingsPage() {
         <AppearancePanel />
       ) : tab === 'router' ? (
         <ToolRouterPanel />
-      ) : (
+      ) : tab === 'oauth' ? (
         <OAuthPanel />
+      ) : (
+        <EventsPanel />
       )}
     </>
   );

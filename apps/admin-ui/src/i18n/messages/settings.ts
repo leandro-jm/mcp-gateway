@@ -57,7 +57,7 @@ export const settings = defineMessages('settings', {
     'settings.notConfigured': 'Not configured',
     'settings.lastUpdate': 'Updated by {user} on {date}',
     // help popovers
-    'settings.help': "Configuration of this tenant, one area per tab: the LLM behind the natural-language Composer, observability, the look of MCP Apps views, the tool router and app connections with OAuth.\n\nThe (?) at the end of the tabs explains the open tab.",
+    'settings.help': "Configuration of this tenant, one area per tab: the LLM behind the natural-language Composer, observability, the look of MCP Apps views, the tool router, app connections with OAuth and MCP events.\n\nThe (?) at the end of the tabs explains the open tab.",
     'settings.helpLlm': "The language model that powers the natural-language Composer: any endpoint compatible with /chat/completions, its model and its API key. The key is write-only and is never shown again.\n\nThe hourly limit applies to the whole tenant; each user gets half of it.",
     'settings.helpObservability': "How the gateway records and links agent calls: accept and propagate trace context, issue a session id that groups calls into sessions, the token price used by FinOps, the LGPD subject index (fingerprints of identifiers such as CPF and e-mail, never their values) and where the report_outcome meta-tool is offered.",
   },
@@ -116,7 +116,7 @@ export const settings = defineMessages('settings', {
     'settings.notConfigured': 'Não configurado',
     'settings.lastUpdate': 'Atualizado por {user} em {date}',
     // help popovers
-    'settings.help': "Configuração deste tenant, uma área por aba: o LLM por trás do Composer em linguagem natural, observabilidade, a aparência das views de MCP Apps, o roteador de tools e a conexão de apps com OAuth.\n\nO (?) no fim das abas explica a aba aberta.",
+    'settings.help': "Configuração deste tenant, uma área por aba: o LLM por trás do Composer em linguagem natural, observabilidade, a aparência das views de MCP Apps, o roteador de tools, a conexão de apps com OAuth e os eventos MCP.\n\nO (?) no fim das abas explica a aba aberta.",
     'settings.helpLlm': "O modelo de linguagem que move o Composer em linguagem natural: qualquer endpoint compatível com /chat/completions, o modelo e a chave de API. A chave é somente escrita e nunca mais é exibida.\n\nO limite por hora vale para o tenant inteiro; cada usuário tem metade dele.",
     'settings.helpObservability': "Como o gateway registra e relaciona as chamadas dos agentes: aceitar e propagar trace context, emitir um session id que agrupa as chamadas em sessões, o preço de tokens usado pelo FinOps, o índice de titulares da LGPD (impressões digitais de identificadores como CPF e e-mail, nunca os valores) e onde a meta-tool report_outcome é oferecida.",
   },
@@ -175,7 +175,7 @@ export const settings = defineMessages('settings', {
     'settings.notConfigured': 'No configurado',
     'settings.lastUpdate': 'Actualizado por {user} el {date}',
     // help popovers
-    'settings.help': "Configuración de este tenant, un área por pestaña: el LLM detrás del Composer en lenguaje natural, observabilidad, la apariencia de las vistas de MCP Apps, el enrutador de tools y la conexión de apps con OAuth.\n\nEl (?) al final de las pestañas explica la pestaña abierta.",
+    'settings.help': "Configuración de este tenant, un área por pestaña: el LLM detrás del Composer en lenguaje natural, observabilidad, la apariencia de las vistas de MCP Apps, el enrutador de tools, la conexión de apps con OAuth y los eventos MCP.\n\nEl (?) al final de las pestañas explica la pestaña abierta.",
     'settings.helpLlm': "El modelo de lenguaje que impulsa el Composer en lenguaje natural: cualquier endpoint compatible con /chat/completions, su modelo y su clave de API. La clave es de solo escritura y nunca se vuelve a mostrar.\n\nEl límite por hora se aplica a todo el tenant; cada usuario tiene la mitad.",
     'settings.helpObservability': "Cómo el gateway registra y relaciona las llamadas de los agentes: aceptar y propagar trace context, emitir un session id que agrupa las llamadas en sesiones, el precio de tokens usado por FinOps, el índice de titulares de la LGPD (huellas de identificadores como CPF y e-mail, nunca sus valores) y dónde se ofrece la meta-tool report_outcome.",
   },
