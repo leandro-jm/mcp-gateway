@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { NodeStreamableHTTPServerTransport, toWebRequest } from '@modelcontextprotocol/node';
 import { createMcpHandler, isLegacyRequest, type AuthInfo, type McpHttpHandler, type Server } from '@modelcontextprotocol/server';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -15,8 +17,17 @@ export interface Classified {
   request: Request;
 }
 
-export async function classify(req: FastifyRequest): Promise<Classified> {
-  const request = await toWebRequest(req.raw, req.body);
+/**
+ * Classifies one request. The web `Request` carries a signal aborted when the client goes away
+ * before the response ends, so the SDK cancels the handler (`ctx.mcpReq.signal`): long-lived
+ * requests such as `events/stream` release what they hold (ADR-032 §5).
+ */
+export async function classify(req: FastifyRequest, reply: FastifyReply): Promise<Classified> {
+  const aborter = new AbortController();
+  reply.raw.once('close', () => {
+    if (!reply.raw.writableFinished) aborter.abort();
+  });
+  const request = await toWebRequest(req.raw, req.body, { signal: aborter.signal });
   return { request, legacy: await isLegacyRequest(request, req.body) };
 }
 
@@ -38,11 +49,26 @@ function contextOf(authInfo: AuthInfo | undefined): CallContext {
  * fresh low-level `Server` is built per request from the caller's context, because the catalog
  * is dynamic per tenant, subject and virtual server.
  */
+export interface McpSurfaceOptions {
+  /**
+   * Requests answered as a stream (`responseMode: 'auto'`): validation errors still come back as
+   * plain JSON, and the first notification turns the response into SSE. Everything else stays
+   * JSON only, as before.
+   */
+  streams?: (body: unknown) => boolean;
+}
+
 export class McpSurface {
   private readonly modern: McpHttpHandler;
+  private readonly streaming: McpHttpHandler | undefined;
 
-  constructor(private readonly build: (ctx: CallContext) => Server) {
-    this.modern = createMcpHandler((rc) => build(contextOf(rc.authInfo)), { legacy: 'reject', responseMode: 'json' });
+  constructor(
+    private readonly build: (ctx: CallContext) => Server,
+    private readonly opts: McpSurfaceOptions = {},
+  ) {
+    const factory = (rc: { authInfo?: AuthInfo }) => build(contextOf(rc.authInfo));
+    this.modern = createMcpHandler(factory, { legacy: 'reject', responseMode: 'json' });
+    this.streaming = opts.streams ? createMcpHandler(factory, { legacy: 'reject', responseMode: 'auto' }) : undefined;
   }
 
   /**
@@ -71,12 +97,23 @@ export class McpSurface {
       reply.raw.end(JSON.stringify({ jsonrpc: '2.0', id: mismatch.id, error: { code: EVENTS_ERROR.HeaderMismatch, message } }));
       return;
     }
-    const res = await this.modern.fetch(cls.request, { authInfo: authInfoOf(ctx), parsedBody: req.body });
+    const handler = this.streaming && this.opts.streams?.(req.body) ? this.streaming : this.modern;
+    const res = await handler.fetch(cls.request, { authInfo: authInfoOf(ctx), parsedBody: req.body });
     reply.raw.writeHead(res.status, Object.fromEntries(res.headers.entries()));
-    reply.raw.end(Buffer.from(await res.arrayBuffer()));
+    if (!res.body) {
+      reply.raw.end();
+      return;
+    }
+    // piped, never buffered: an SSE response reaches the client frame by frame
+    try {
+      await pipeline(Readable.fromWeb(res.body as never), reply.raw);
+    } catch (err) {
+      // the client went away mid-response: the request signal already cancelled the handler
+      if ((err as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') throw err;
+    }
   }
 
   close(): Promise<void> {
-    return this.modern.close();
+    return Promise.all([this.modern.close(), this.streaming?.close()]).then(() => undefined);
   }
 }
