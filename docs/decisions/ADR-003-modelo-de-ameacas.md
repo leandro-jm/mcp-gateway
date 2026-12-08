@@ -42,6 +42,9 @@ O gateway fica entre agentes de IA, que são clientes semiconfiáveis sujeitos a
 | T17 | **SSRF via CIMD ou discovery do IdP** | Documento CIMD e discovery, JWKS e token do IdP (fase B) por `outboundFetch` (T1): só HTTPS, sem redirects, teto de 5 KB no CIMD, timeout e cache. | `security/oauth`, `security/ssrf` |
 | T18 | **Token OAuth roubado ou reaproveitado** | Access token curto (60 min) com audiência no `PUBLIC_URL` (RFC 8707). Refresh rotativo; reuso revoga a família. Tokens `oauth` recusados na Admin API. Usuário desabilitado, tenant suspenso ou OAuth desligado invalidam na próxima verificação. | `security/oauth`, `security/privilege-escalation` |
 | T19 | **Tomada de conta pelo login federado** (e-mail não verificado, IdP de outro tenant, replay do callback) | Um IdP por tenant, descoberto pelo domínio. Vínculo por `(issuer, sub)`; match por e-mail só com `email_verified`. `state` e `nonce` de uso único. Roles nunca vêm do IdP. JIT desligado por padrão. | `security/oauth-sso`, `security/tenant-isolation` |
+| T20 | **Autoaprovação pelo agente** (o agente decide o próprio pedido de aprovação pela Admin API) | Decidir um pedido exige token `session` (login humano na Admin UI); tokens `api` e `oauth` são recusados. Aprovador `role` nunca é o próprio requester. Toda decisão é auditada (ADR-031). | `security/approvals` |
+| T21 | **Replay ou troca da aprovação** (reusar uma aprovação, trocar argumentos depois de aprovar, usar a aprovação de outro sujeito) | A aprovação é presa a tenant, sujeito, tool, versão da tool e hash canônico dos argumentos, é consumida de forma atômica e vale uma execução, com validade curta. O token de confirmação do ADR-022 também inclui o hash dos argumentos, e o nonce de uso único fica no Redis. | `security/approvals`, `ui.test` |
+| T22 | **Aprovação enganosa** (o modelo descreve a ação de um jeito e executa outra) | A tela de aprovação mostra os argumentos reais da chamada (redigidos pelas regras de PII do tenant), a tool e o efeito classificado pelo servidor, nunca um texto do modelo. Tools que sobem de severidade no drift voltam a `disabled`. | `security/approvals`, `register.int` |
 
 ## Riscos aceitos
 - Sessões do modo Omni dinâmico ficam em memória (exigem afinidade). Não há risco de confidencialidade, só de disponibilidade, limitada pelos tetos de sessões.
@@ -73,6 +76,9 @@ A revisão de 2026-12 ([docs/security/review-2026-12.md](../security/review-2026
 - **T9/T11/T12:** YAML importado pela Admin API é lido num worker thread com timeout. Regex de `pattern` em schemas e de expressões JSONata passam por `isSafeRegex`. O glob casa sem regex.
 - **T10:** renomear uma tool pela spec é mudança breaking.
 - **T18:** os tokens OAuth são opacos e valem em todas as superfícies do gateway (ADR-030). A audiência é o próprio gateway, não um caminho específico.
+
+## Adendo (F21, ADR-031)
+O efeito das tools (`read`, `write`, `external`, `destructive`, `financial`) passa a ser classificado pelo servidor, e a exigência de allow explícito da T7 vale para todo efeito de alto risco, não só para `destructiveHint`. A regra `require_approval` acrescenta aprovação humana fora do cliente e as ameaças T20 a T22, cobertas por `security/approvals`. Ela vem depois da revisão de 2026-12: a escrita no Dry-run e no Playground passa a ser julgada pelo efeito atual dos steps, e uma aprovação humana, como a confirmação do plano, só transforma um `confirm` do gate de risco em allow, sem anular um `deny`.
 
 ## Consequências
 A suíte `pnpm test:security` (`apps/gateway/test/security`) roda na CI. Qualquer nova saída de rede deve usar `outboundFetch`.

@@ -21,7 +21,7 @@ import {
   type Issue,
   type ValidationResult,
 } from '@mcp-gateway/composition';
-import { applyOverrides, Forbidden, GatewayError, NotFound, readCompositionSettings, ValidationError } from '@mcp-gateway/core';
+import { applyOverrides, effectiveEffect, Forbidden, GatewayError, NotFound, readCompositionSettings, ValidationError } from '@mcp-gateway/core';
 import type { Locale } from '@mcp-gateway/i18n';
 import { msg, translate } from '@mcp-gateway/i18n/server';
 import { redactText } from '@mcp-gateway/redaction';
@@ -66,6 +66,7 @@ function toComposerTool(t: SnapshotTool): ComposerTool {
     outputSchema: t.outputSchema,
     ...(t.operationRef?.mapping?.response?.wrap ? { responseWrap: t.operationRef.mapping.response.wrap } : {}),
     annotations: t.annotations,
+    effect: t.effect,
   };
 }
 
@@ -279,9 +280,9 @@ export const composerRoutes: FastifyPluginAsyncZod<{ services: Services }> = asy
         return { id: s.id, tool: s.tool, toolId: t?.id ?? null, state: t?.state ?? null, canManage: t ? canManageTool(principal, t) : false };
       });
       const roles = req.query.roles;
-      const targets = [{ name: compName, annotations: compTool.annotations }, ...[...new Set(steps.map((s) => s.tool))].flatMap((n) => {
+      const targets = [{ name: compName, annotations: compTool.annotations, effect: effectiveEffect(compTool.effect, compTool.overrides) }, ...[...new Set(steps.map((s) => s.tool))].flatMap((n) => {
         const t = byName.get(n);
-        return t ? [{ name: t.name, annotations: t.annotations }] : [];
+        return t ? [{ name: t.name, annotations: t.annotations, effect: t.effect }] : [];
       })];
       const access = targets.flatMap((t) =>
         roles.map((role) => {

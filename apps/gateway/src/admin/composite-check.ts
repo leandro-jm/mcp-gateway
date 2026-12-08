@@ -1,5 +1,5 @@
 import { validateComposite, type CatalogTool, type CompositeDefinition } from '@mcp-gateway/composition';
-import { applyOverrides, readCompositionSettings } from '@mcp-gateway/core';
+import { annotationsFromEffect, applyOverrides, effectiveEffect, readCompositionSettings } from '@mcp-gateway/core';
 import type { Services } from '../services';
 
 /** Static validation of composites against the tenant catalog (Composer, composites API, generator). */
@@ -12,7 +12,8 @@ export function compositeChecker(services: Services) {
     return new Map(
       all.map((t) => {
         const eff = applyOverrides(t);
-        return [eff.name, { id: t.id, name: eff.name, kind: t.kind, state: t.state, inputSchema: eff.inputSchema, annotations: t.annotations }];
+        const effect = effectiveEffect(t.effect, t.overrides);
+        return [eff.name, { id: t.id, name: eff.name, kind: t.kind, state: t.state, inputSchema: eff.inputSchema, effect, annotations: annotationsFromEffect(effect, t.annotations) }];
       }),
     );
   }

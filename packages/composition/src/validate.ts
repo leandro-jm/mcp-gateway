@@ -1,4 +1,4 @@
-import type { ToolAnnotations } from '@mcp-gateway/core';
+import { annotationsFromEffect, maxEffect, type ToolAnnotations, type ToolEffect } from '@mcp-gateway/core';
 import { msg, raw, type ServerMessageKey } from '@mcp-gateway/i18n/server';
 import type jsonata from 'jsonata';
 import {
@@ -22,6 +22,8 @@ export interface CatalogTool {
   state: 'enabled' | 'disabled' | 'deprecated' | 'removed';
   inputSchema: Record<string, unknown>;
   annotations: ToolAnnotations;
+  /** Effective effect of the tool (ADR-031). */
+  effect: ToolEffect;
 }
 
 export interface ValidationLimits {
@@ -35,7 +37,9 @@ export interface ValidationResult {
   /** Ids of the tools used by the steps (for `depends_on_tools` and cascading drift). */
   dependsOn: string[];
   levels: string[][];
-  /** Annotations inherited from the steps (F7b.4). */
+  /** The most severe effect among the steps (ADR-031). */
+  effect: ToolEffect;
+  /** Annotations derived from `effect` (F7b.4). */
   annotations: ToolAnnotations;
 }
 
@@ -140,11 +144,10 @@ export function validateComposite(
     }
   }
 
-  const annotations: ToolAnnotations = {
-    readOnlyHint: used.length > 0 && used.every((t) => t.annotations.readOnlyHint === true),
-    ...(used.some((t) => t.annotations.destructiveHint) ? { destructiveHint: true } : {}),
-    ...(used.length > 0 && used.every((t) => t.annotations.readOnlyHint || t.annotations.idempotentHint) ? { idempotentHint: true } : {}),
-  };
+  // no steps yet: `write`, so an empty draft is never presented as read-only
+  const effect = used.length > 0 ? maxEffect(used.map((t) => t.effect)) : 'write';
+  const idempotent = used.length > 0 && used.every((t) => t.effect === 'read' || t.annotations.idempotentHint === true);
+  const annotations = annotationsFromEffect(effect, idempotent ? { idempotentHint: true } : {});
 
-  return { valid: errors.length === 0, errors, warnings, dependsOn: [...dependsOn], levels, annotations };
+  return { valid: errors.length === 0, errors, warnings, dependsOn: [...dependsOn], levels, effect, annotations };
 }

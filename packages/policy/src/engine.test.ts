@@ -12,6 +12,8 @@ const T = {
   create: { name: 'rh_marcacao_create', annotations: { readOnlyHint: false } },
   del: { name: 'rh_marcacao_delete', annotations: { readOnlyHint: false, destructiveHint: true } },
   fin: { name: 'fin_pagamentos_list', annotations: { readOnlyHint: true } },
+  pay: { name: 'fin_pagamento_create', annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, effect: 'financial' },
+  send: { name: 'rh_aviso_enviar', annotations: { readOnlyHint: false, openWorldHint: true }, effect: 'external' },
 } satisfies Record<string, ToolRef>;
 
 let n = 0;
@@ -85,6 +87,16 @@ const cases: Case[] = [
   { name: 'deny with unreadable conditions applies (fail closed)', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'rh_*' }), r({ subjectType: 'role', subject: 'agent', effect: 'deny', toolPattern: 'rh_*', conditions: { timeWindows: [{ start: '25h' }] } })], input: { tool: T.list }, effect: 'deny', reason: 'explicit_deny' },
   { name: 'generic patterns do not cover destructive tools', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: '*_*' }), r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: '?*' }), r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'r*' }), r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'rh*' })], input: { tool: T.del }, effect: 'deny' },
   { name: 'a pattern naming the destructive verb covers it', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: '*_delete' })], input: { tool: T.del }, effect: 'allow' },
+  // ---- effect (ADR-031)
+  { name: 'allow * does not cover a financial write', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: '*' })], input: { tool: T.pay }, effect: 'deny', reason: 'destructive_requires_explicit_allow' },
+  { name: 'allow * does not cover an external write', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: '*' })], input: { tool: T.send }, effect: 'deny', reason: 'destructive_requires_explicit_allow' },
+  { name: 'effect:financial selects and covers financial tools', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'effect:financial' })], input: { tool: T.pay }, effect: 'allow' },
+  { name: 'effect:financial does not match other effects', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'effect:financial' })], input: { tool: T.send }, effect: 'deny', reason: 'default_deny' },
+  { name: 'effect:read matches tools without an explicit effect by their annotations', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'effect:read' })], input: { tool: T.list }, effect: 'allow' },
+  { name: 'unknown effect selector matches nothing', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'effect:bogus' })], input: { tool: T.list }, effect: 'deny', reason: 'default_deny' },
+  { name: 'deny effect:external beats allow by name', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'rh_aviso_enviar' }), r({ subjectType: 'role', subject: 'agent', effect: 'deny', toolPattern: 'effect:external' })], input: { tool: T.send }, effect: 'deny', reason: 'explicit_deny' },
+  { name: 'legacy annotation:destructiveHint still covers financial', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'annotation:destructiveHint' })], input: { tool: T.pay }, effect: 'allow' },
+  { name: 'the effect wins over stale annotations', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: '*' })], input: { tool: { name: 'x_create', annotations: { readOnlyHint: false }, effect: 'financial' } }, effect: 'deny', reason: 'destructive_requires_explicit_allow' },
   { name: 'args array must be fully contained', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'rh_*', conditions: { args: ['args.unidades in claims.unidades'] } })], input: { tool: T.list, mode: 'call', args: { unidades: ['uni-1', 'uni-3'] } }, effect: 'deny' },
   { name: 'numeric comparison with literal', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'rh_*', conditions: { args: ['args.size lte 50'] } })], input: { tool: T.list, mode: 'call', args: { size: 50 } }, effect: 'allow' },
   { name: 'invalid condition ignores the rule', rules: [r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'rh_*', conditions: { timeWindows: [{ start: '25h' }] } })], input: { tool: T.list }, effect: 'deny', reason: 'default_deny' },
@@ -163,6 +175,59 @@ describe('details', () => {
       { subject: agent, tool: T.list, mode: 'call', args: {} },
     );
     expect(d.obligations.rateLimits).toEqual([{ ruleId: 'lim', limit: 10, windowSec: 60 }]);
+  });
+
+  describe('require_approval (ADR-031)', () => {
+    const allowPay = r({ id: 'allow-pay', subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'effect:financial' });
+    const approve = (p: Partial<PolicyRule> & { conditions?: unknown } = {}) =>
+      r({ id: p.id ?? 'appr', subjectType: 'user', subject: '*', effect: 'require_approval', toolPattern: 'effect:financial', ...p });
+    const call = (rules: PolicyRule[], args: Record<string, unknown> = {}, mode: 'call' | 'list' = 'call') =>
+      evaluate(rules, { subject: agent, tool: T.pay, mode, args, now: MON_10 });
+
+    it('never grants access on its own', () => {
+      const d = call([approve()]);
+      expect(d).toMatchObject({ effect: 'deny', reason: 'default_deny', obligations: { rateLimits: [] } });
+      expect(d.obligations.approval).toBeUndefined();
+    });
+
+    it('adds the obligation to an allow, self by default', () => {
+      expect(call([allowPay, approve()]).obligations.approval).toEqual({ ruleId: 'appr', approver: 'self', ttlSec: 3600 });
+    });
+
+    it('a deny still wins and carries no obligation', () => {
+      const d = call([allowPay, approve(), r({ subjectType: 'role', subject: 'agent', effect: 'deny', toolPattern: '*' })]);
+      expect(d.effect).toBe('deny');
+      expect(d.obligations.approval).toBeUndefined();
+    });
+
+    it('args conditions decide it in call mode and make it conditional in list mode', () => {
+      const big = approve({ conditions: { args: [{ path: 'valor', op: 'gt', value: 1000 }] } });
+      expect(call([allowPay, big], { valor: 500 }).obligations.approval).toBeUndefined();
+      expect(call([allowPay, big], { valor: 5000 }).obligations.approval).toMatchObject({ ruleId: 'appr' });
+      const listed = call([allowPay, big], {}, 'list');
+      expect(listed.effect).toBe('allow');
+      expect(listed.obligations.approval).toMatchObject({ ruleId: 'appr', conditional: true });
+    });
+
+    it('fails closed: unevaluable arguments and unreadable conditions apply it', () => {
+      const big = approve({ conditions: { args: [{ path: 'valor', op: 'gt', value: 1000 }] } });
+      expect(call([allowPay, big], { valor: 'muito' }).obligations.approval).toMatchObject({ ruleId: 'appr' });
+      const broken = approve({ id: 'broken', conditions: { approval: { approver: 'role' } } });
+      expect(call([allowPay, broken]).obligations.approval).toEqual({ ruleId: 'broken', approver: 'self', ttlSec: 3600 });
+    });
+
+    it('the strictest wins: a role approver over self', () => {
+      const self = approve({ id: 'self', priority: 10 });
+      const four = approve({ id: 'four', conditions: { approval: { approver: 'role', role: 'rh-gestor', ttlSec: 600 } } });
+      expect(call([allowPay, self, four]).obligations.approval).toEqual({ ruleId: 'four', approver: 'role', role: 'rh-gestor', ttlSec: 600 });
+    });
+
+    it('only matching subjects and tools', () => {
+      const other = r({ id: 'o', subjectType: 'role', subject: 'viewer', effect: 'require_approval', toolPattern: '*' });
+      expect(call([allowPay, other]).obligations.approval).toBeUndefined();
+      const reads = r({ id: 'rd', subjectType: 'role', subject: 'agent', effect: 'require_approval', toolPattern: 'effect:read' });
+      expect(call([allowPay, reads]).obligations.approval).toBeUndefined();
+    });
   });
 
   it('trace explains evaluated rules', () => {

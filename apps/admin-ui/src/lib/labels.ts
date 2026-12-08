@@ -20,9 +20,33 @@ export const TOOL_KIND_LABEL: EnumLabels = {
   composite: 'common.toolKindComposite',
 };
 
+/** Server-side effect of a tool (ADR-031), from the least to the most severe. */
+export const TOOL_EFFECTS = ['read', 'write', 'external', 'destructive', 'financial'] as const;
+export type ToolEffect = (typeof TOOL_EFFECTS)[number];
+export const effectSeverity = (e: ToolEffect) => TOOL_EFFECTS.indexOf(e);
+export const isHighRiskEffect = (e: ToolEffect) => effectSeverity(e) >= effectSeverity('external');
+
+export const TOOL_EFFECT_LABEL: EnumLabels = {
+  read: 'common.effectRead',
+  write: 'common.effectWrite',
+  external: 'common.effectExternal',
+  destructive: 'common.effectDestructive',
+  financial: 'common.effectFinancial',
+};
+
+export const EFFECT_SOURCE_LABEL: EnumLabels = {
+  method: 'toolDrawer.effectSourceMethod',
+  heuristic: 'toolDrawer.effectSourceHeuristic',
+  spec: 'toolDrawer.effectSourceSpec',
+  manual: 'toolDrawer.effectSourceManual',
+  composite: 'toolDrawer.effectSourceComposite',
+};
+
+/** Policy rule effect (allow/deny). */
 export const EFFECT_LABEL: EnumLabels = {
   allow: 'common.effectAllow',
   deny: 'common.effectDeny',
+  require_approval: 'common.effectRequireApproval',
 };
 
 export const DECISION_LABEL: EnumLabels = {

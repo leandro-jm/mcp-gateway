@@ -99,6 +99,21 @@ describe('Admin API: tools and virtual servers', () => {
     expect(reset.name).toBe('buscar_colaboradores');
   });
 
+  it('effect override (ADR-031): owners raise it, only gateway-admin lowers or resets it', async () => {
+    const id = created.rh_marcacoes_create!.id;
+    expect((await call('GET', `/tools/${id}`, owner)).json()).toMatchObject({ effect: 'write', generatedEffect: 'write', annotations: { readOnlyHint: false } });
+    const raised = await call('PATCH', `/tools/${id}`, owner, { effect: 'financial' });
+    expect(raised.statusCode).toBe(200);
+    expect(raised.json()).toMatchObject({ effect: 'financial', generatedEffect: 'write', annotations: { destructiveHint: true, openWorldHint: true } });
+    expect((await call('PATCH', `/tools/${id}`, owner, { effect: 'external' })).statusCode).toBe(403);
+    expect((await call('PATCH', `/tools/${id}`, owner, { effect: null })).statusCode).toBe(403);
+    // unrelated fields stay editable for the owner
+    expect((await call('PATCH', `/tools/${id}`, owner, { title: 'Nova marcação' })).statusCode).toBe(200);
+    const reset = await call('PATCH', `/tools/${id}`, admin, { effect: null });
+    expect(reset.json()).toMatchObject({ effect: 'write' });
+    expect((await call('PATCH', `/tools/${id}`, admin, { effect: 'bogus' })).statusCode).toBe(400);
+  });
+
   it('the override survives a crawler update', async () => {
     const id = created.rh_colaboradores_list!.id;
     await h.services.repos.tools.update(tenantId, id, { description: 'new generated description', specHash: 'h2', version: 2 }, { diff: { changed: ['description'] } });

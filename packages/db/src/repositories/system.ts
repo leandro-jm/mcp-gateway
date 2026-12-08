@@ -1,6 +1,6 @@
 import { and, eq, lt, sql } from 'drizzle-orm';
 import type { Db } from '../client';
-import { applyOverrides, buildSearchText } from '@mcp-gateway/core';
+import { applyOverrides, buildSearchText, effectiveEffect } from '@mcp-gateway/core';
 import { artifacts, piiTokens, tenants, tools, upstreamSources } from '../schema';
 
 export interface SourceRef {
@@ -147,7 +147,7 @@ export class SystemQueries {
     const rows = await this.db.select().from(tools).where(eq(tools.searchText, '')).limit(limit);
     for (const t of rows) {
       const eff = applyOverrides(t);
-      await this.db.update(tools).set({ searchText: buildSearchText({ ...eff, tags: t.tags, kind: t.kind, annotations: t.annotations }) }).where(eq(tools.id, t.id));
+      await this.db.update(tools).set({ searchText: buildSearchText({ ...eff, tags: t.tags, kind: t.kind, effect: effectiveEffect(t.effect, t.overrides) }) }).where(eq(tools.id, t.id));
     }
     return rows.length;
   }

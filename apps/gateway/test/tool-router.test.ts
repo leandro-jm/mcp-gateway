@@ -1,4 +1,4 @@
-import { RateLimited } from '@mcp-gateway/core';
+import { effectFromAnnotations, RateLimited } from '@mcp-gateway/core';
 import { describe, expect, it } from 'vitest';
 import { createLogger } from '../src/logger';
 import type { CallContext } from '../src/proxy/executor';
@@ -22,6 +22,7 @@ function tool(name: string, annotations: SnapshotTool['annotations'] = { readOnl
     description: `Does ${name}`,
     inputSchema: { type: 'object' },
     outputSchema: null,
+    effect: effectFromAnnotations(annotations),
     annotations,
     state: 'enabled',
     operationRef: null,

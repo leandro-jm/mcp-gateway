@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Server-side tool effect and human approval (ADR-031).
+  - Every tool has an effect, `read`, `write`, `external`, `destructive` or `financial`. The crawler classifies it from the `x-mcp-effect` extension, the HTTP method and verbs in the operation id and path (en, pt, es); owners may raise it and admins may also lower it. The MCP annotations clients see are derived from it, and policies select it with `effect:<effect>`. A drift that raises the effect disables the tool.
+  - New policy rule effect `require_approval` (`conditions.approval`: approver `self` or a `role`, `ttlSec`). It never grants access: when other rules allow the call, the call is held until a person approves it. The agent gets a link to the Admin UI and repeats the call with the same arguments. An approval covers one call, bound to the requester, the tool version and the arguments, and expires.
+  - Admin API `/approvals` (decisions need a session token, so an agent cannot approve itself; role approvals need someone other than the requester) and an Admin UI **Approvals** page with a pending count. People with only the `agent` role can now sign in to the Admin UI, where they see Approvals and Tokens.
+  - A confirmation from a plan view (ADR-022) counts as a `self` approval. Composite tools carry the approval of their steps. The call event has an `approval` summary without arguments, there is a new `mcp_approvals_total` metric, and the maintenance job expires and prunes requests.
+  - New `ADMIN_UI_URL` variable for the approval link (defaults to `PUBLIC_URL`) and tenant setting `approvals.maxPendingPerSubject` (default 20). Migrations `0027_tool_effect`, `0028_policy_require_approval` and `0029_approvals`.
+
+### Changed
+- **Behavior change:** after the upgrade, the crawler reclassifies OpenAPI tools on their next crawl, silently, without disabling them. Tools reclassified as `external`, `destructive` or `financial` (for example `POST /payments` or `POST /emails`) are no longer covered by a generic allow such as `*`. They need an explicit allow, by name, by a pattern with at least three literal characters or by an `effect:` selector. Review your policies with the simulator before upgrading.
+
 ## [0.2.0] - 2026-11-18
 
 ### Added

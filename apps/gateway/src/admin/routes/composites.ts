@@ -17,6 +17,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { authorize } from '../../auth/authorizer';
 import type { Principal } from '../../auth/tokens';
+import { approverLabel, isInteractive } from '../../approvals/service';
 import type { CallContext } from '../../proxy/executor';
 import { requestLocale } from '../../i18n';
 import type { Services } from '../../services';
@@ -155,6 +156,7 @@ export const compositeRoutes: FastifyPluginAsyncZod<{ services: Services }> = as
             description: def.description,
             title: def.title ?? null,
             inputSchema: def.input,
+            effect: v.effect,
             annotations: v.annotations,
             version,
             ...(v.valid ? {} : { state: tool.state === 'removed' ? 'removed' : 'disabled' }),
@@ -241,7 +243,15 @@ export const compositeRoutes: FastifyPluginAsyncZod<{ services: Services }> = as
             if (!st || st.state !== 'enabled') throw new ValidationError(msg('admin.stepToolUnavailable', { tool: call.tool }));
             if (authorize(snapshot, subject, st, 'list').effect !== 'allow') throw new Forbidden(msg('admin.stepAccessDenied', { step: call.stepId, tool: call.tool }));
             executor.validate(st, call.args);
-            await executor.authorizeCall(ctx, st, call.args, undefined, call.stepId);
+            const d = await executor.authorizeCall(ctx, st, call.args, undefined, call.stepId);
+            // human approval (ADR-031): only the caller's own `self` approval can be given here
+            const approval = d.obligations.approval;
+            if (approval && !(approval.approver === 'self' && isInteractive(caller, subject))) {
+              throw new Forbidden(msg('approval.unavailableHere', { tool: st.title ?? st.name, approver: approverLabel(approval) }), {
+                reason: 'approval_unavailable',
+                step: call.stepId,
+              });
+            }
             const res = await executor.invokeUpstream(ctx, st, call.args, traffic);
             if (res.status >= 400) throw new UpstreamError(msg('admin.stepUpstreamStatus', { tool: call.tool, status: res.status }), res.status);
             return res.body;

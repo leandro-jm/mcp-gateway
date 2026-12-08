@@ -2,6 +2,7 @@
  * Natural-language tool search (F7.1), pure part: indexed text and query.
  * The query is an OR of terms (with synonyms); ranking is left to Postgres (ts_rank).
  */
+import type { ToolEffect } from './effect';
 
 const STOPWORDS = new Set(
   (
@@ -125,10 +126,17 @@ export function toOrTsQuery(terms: string[]): string {
  * Agents see a localized sentence appended at tools/list time instead (ADR-012); the index keeps
  * this one because it helps tell write operations from reads.
  */
-function indexedEffect(t: { kind?: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }): string {
-  if (t.kind !== 'openapi' || !t.annotations) return '';
-  if (t.annotations.readOnlyHint) return 'Somente leitura.';
-  return t.annotations.destructiveHint ? 'Altera dados (operação destrutiva).' : 'Altera dados.';
+const INDEXED_EFFECT: Record<ToolEffect, string> = {
+  read: 'Somente leitura.',
+  write: 'Altera dados.',
+  external: 'Envia para fora do sistema (e-mail, notificação ou publicação).',
+  destructive: 'Altera dados (operação destrutiva).',
+  financial: 'Movimenta dinheiro (pagamento ou transferência).',
+};
+
+function indexedEffect(t: { kind?: string; effect?: ToolEffect }): string {
+  if (t.kind !== 'openapi' || !t.effect) return '';
+  return INDEXED_EFFECT[t.effect];
 }
 
 /** Indexed text of a tool (effective values, with overrides). */
@@ -139,7 +147,8 @@ export function buildSearchText(t: {
   inputSchema?: Record<string, unknown>;
   tags?: string[];
   kind?: string;
-  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
+  /** Effective effect (ADR-031). */
+  effect?: ToolEffect;
 }): string {
   const props = Object.keys(((t.inputSchema ?? {}).properties as Record<string, unknown> | undefined) ?? {});
   const description = [t.description, indexedEffect(t)].filter(Boolean).join(' ');

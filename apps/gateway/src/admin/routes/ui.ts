@@ -4,6 +4,7 @@ import { msg } from '@mcp-gateway/i18n/server';
 import { ProtocolError as McpProtocolError } from '@modelcontextprotocol/server';
 import { MCP_APPS_EXTENSION } from '@mcp-ui-kit/view-spec';
 import { uiRequestOf } from '../../proxy/ui';
+import { isInteractive } from '../../approvals/service';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Principal } from '../../auth/tokens';
 import { ProtocolError, type CallContext } from '../../proxy/executor';
@@ -28,8 +29,9 @@ function parseResult(result: { content?: Array<{ type: string; text?: string }>;
 export const uiRoutes: FastifyPluginAsyncZod<{ services: Services }> = async (app, { services }) => {
   const readers = { roles: [ROLE.admin, ROLE.owner] };
 
+  // any signed-in person: someone who only approves their agent's calls (ADR-031) uses the Admin UI too;
+  // every other route keeps its own role check
   app.get('/me', {
-    config: readers,
     schema: { tags: ['ui'], response: { 200: meSchema, ...errorResponses } },
     handler: async (req) => {
       const p = requirePrincipal(req);
@@ -39,7 +41,6 @@ export const uiRoutes: FastifyPluginAsyncZod<{ services: Services }> = async (ap
   });
 
   app.patch('/me', {
-    config: readers,
     schema: { tags: ['ui'], summary: "Updates the authenticated user's own preferences", body: mePatchSchema, response: { 200: meSchema, ...errorResponses } },
     handler: async (req) => {
       const p = requirePrincipal(req);
@@ -146,6 +147,8 @@ export const uiRoutes: FastifyPluginAsyncZod<{ services: Services }> = async (ap
         sessionKey: `playground-${caller.sub}`,
         capture,
         identity: { endpoint: 'playground', sessionSource: 'principal' },
+        // a person trying their own call approves it by calling (`self` approver, ADR-031)
+        ...(isInteractive(caller, subject) ? { approval: { interactive: true } } : {}),
         ...(req.body.ui ? { client: { era: 'modern' as const, name: 'playground', extensions: [MCP_APPS_EXTENSION] } } : {}),
         ...(req.body.ui && uiRequestOf(req.body.meta) ? { ui: uiRequestOf(req.body.meta) } : {}),
       };

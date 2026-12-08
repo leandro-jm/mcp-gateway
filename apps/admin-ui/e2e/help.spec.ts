@@ -8,6 +8,7 @@ const ROUTES = [
   '/playground',
   '/composer',
   '/policies',
+  '/approvals',
   '/pii',
   '/projections',
   '/drift',
@@ -27,6 +28,8 @@ async function login(page: Page, path: string) {
   await page.locator('#username').fill('admin');
   await page.locator('#password').fill('admin');
   await page.locator('#login').click();
+  // the session is stored once the shell renders; navigating earlier lands back on the login
+  await expect(page.locator('.page-head')).toBeVisible();
 }
 
 /** Every page header has a (?) that opens a non-empty explanation and closes with Esc. */

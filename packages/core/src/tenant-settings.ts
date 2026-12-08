@@ -253,3 +253,19 @@ export function readOAuthSettings(settings: unknown): OAuthSettings {
   const parsed = oauthSettingsSchema.safeParse((settings as { oauth?: unknown } | null)?.oauth ?? {});
   return parsed.success ? parsed.data : oauthSettingsSchema.parse({});
 }
+
+/**
+ * Human approval (F21, ADR-031). The TTL of each request comes from its `require_approval` rule;
+ * the tenant only caps how many pending requests one subject may hold (abuse guard).
+ */
+export const approvalSettingsSchema = z.object({
+  maxPendingPerSubject: z.number().int().min(1).max(500).default(20),
+});
+
+export type ApprovalSettings = z.output<typeof approvalSettingsSchema>;
+
+/** Invalid settings read as the defaults. */
+export function readApprovalSettings(settings: unknown): ApprovalSettings {
+  const parsed = approvalSettingsSchema.safeParse((settings as { approvals?: unknown } | null)?.approvals ?? {});
+  return parsed.success ? parsed.data : approvalSettingsSchema.parse({});
+}

@@ -23,13 +23,13 @@ export function rulesOf(snapshot: RegistrySnapshot): PolicyRule[] {
 export function authorize(
   snapshot: RegistrySnapshot,
   principal: Principal,
-  tool: Pick<SnapshotTool, 'name' | 'annotations'>,
+  tool: Pick<SnapshotTool, 'name' | 'annotations'> & { effect?: SnapshotTool['effect'] },
   mode: EvalMode,
   args?: Record<string, unknown>,
 ): Decision {
   return evaluate(rulesOf(snapshot), {
     subject: subjectOf(principal),
-    tool: { name: tool.name, annotations: tool.annotations },
+    tool: { name: tool.name, annotations: tool.annotations, ...(tool.effect ? { effect: tool.effect } : {}) },
     mode,
     ...(args ? { args } : {}),
   });

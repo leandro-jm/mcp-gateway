@@ -22,6 +22,7 @@ import {
   Settings,
   ShieldCheck,
   SlidersHorizontal,
+  UserCheck,
   Users,
   Waypoints,
   Workflow,
@@ -33,7 +34,7 @@ import { LanguageSelector } from './LanguageSelector';
 import { ThemeSelector } from './ThemeSelector';
 import { api } from '../api/client';
 import { useSession } from '../api/session';
-import type { DriftEvent, Page, Tool } from '../api/types';
+import type { ApprovalRequest, DriftEvent, Page, Tool } from '../api/types';
 import { useT, type UiMessageKey } from '../i18n';
 import { enumLabel, TOOL_STATE_LABEL } from '../lib/labels';
 import { useOnboarding } from '../lib/onboarding';
@@ -45,6 +46,8 @@ interface NavItem {
   adminOnly?: boolean;
   platformOnly?: boolean;
   analystOnly?: boolean;
+  /** Also for people without an admin or owner role, who only decide approvals (ADR-031). */
+  everyone?: boolean;
 }
 
 const NAV: Array<{ group: UiMessageKey; items: NavItem[] }> = [
@@ -70,6 +73,7 @@ const NAV: Array<{ group: UiMessageKey; items: NavItem[] }> = [
   {
     group: 'shell.navGroupManage',
     items: [
+      { to: '/approvals', label: 'shell.navApprovals', icon: <UserCheck size={18} strokeWidth={1.8} />, everyone: true },
       { to: '/drift', label: 'shell.navDrift', icon: <GitCompareArrows size={18} strokeWidth={1.8} /> },
       { to: '/observability', label: 'shell.navObservability', icon: <Activity size={18} strokeWidth={1.8} /> },
       { to: '/calls', label: 'shell.navCalls', icon: <ListTree size={18} strokeWidth={1.8} /> },
@@ -78,11 +82,16 @@ const NAV: Array<{ group: UiMessageKey; items: NavItem[] }> = [
       { to: '/audit', label: 'shell.navAudit', icon: <ScrollText size={18} strokeWidth={1.8} /> },
       { to: '/tenants', label: 'shell.navTenants', icon: <Building2 size={18} strokeWidth={1.8} />, platformOnly: true },
       { to: '/users', label: 'shell.navUsers', icon: <Users size={18} strokeWidth={1.8} />, adminOnly: true },
-      { to: '/tokens', label: 'shell.navTokens', icon: <KeyRound size={18} strokeWidth={1.8} /> },
+      { to: '/tokens', label: 'shell.navTokens', icon: <KeyRound size={18} strokeWidth={1.8} />, everyone: true },
       { to: '/settings', label: 'shell.navSettings', icon: <Settings size={18} strokeWidth={1.8} />, adminOnly: true },
     ],
   },
 ];
+
+/** People who administer or own tools; anyone else signs in only to decide approvals and manage their tokens. */
+export function isStaff(me: { isAdmin: boolean; isOwner: boolean; roles: string[] }): boolean {
+  return me.isAdmin || me.isOwner || me.roles.includes('analytics-reader');
+}
 
 function Brand() {
   const t = useT();
@@ -215,12 +224,21 @@ export function Shell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [palette, setPalette] = useState(false);
   const navigate = useNavigate();
+  const staff = isStaff(me);
   const drift = useQuery({
+    enabled: staff,
     queryKey: [tenant, 'drift', 'pending'],
     queryFn: () => api<Page<DriftEvent>>('/drift-events?pending=true&limit=200'),
     refetchInterval: 30_000,
   });
   const pending = drift.data?.total ?? 0;
+  // human approvals the signed-in person may decide (ADR-031)
+  const approvals = useQuery({
+    queryKey: [tenant, 'approvals', 'badge'],
+    queryFn: () => api<Page<ApprovalRequest>>('/approvals?scope=decidable&status=pending&limit=200'),
+    refetchInterval: 30_000,
+  });
+  const toDecide = approvals.data?.total ?? 0;
   const onboarding = useOnboarding();
   const onboardingLeft = onboarding.isLoading ? 0 : onboarding.total - onboarding.done;
   const env = import.meta.env.VITE_ENV_LABEL ?? 'DEV';
@@ -229,6 +247,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const tenantName = tenants.find((tn) => tn.slug === tenant)?.name ?? tenant;
   const { pathname } = useLocation();
   const visible = (item: NavItem) =>
+    (staff || item.everyone === true) &&
     (!item.adminOnly || me.isAdmin) && (!item.platformOnly || (me.isAdmin && me.tenant === null)) && (!item.analystOnly || me.isAdmin || me.roles.includes('analytics-reader'));
   const current = NAV.flatMap((g) => g.items).find((i) => pathname === i.to || pathname.startsWith(`${i.to}/`));
   const initials = displayName
@@ -262,6 +281,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   {item.icon}
                   <span>{t(item.label)}</span>
                   {item.to === '/drift' && pending > 0 && <span className="count">{pending}</span>}
+                  {item.to === '/approvals' && toDecide > 0 && <span className="count strong">{toDecide}</span>}
                   {item.to === '/onboarding' && onboardingLeft > 0 && <span className="count strong">{onboardingLeft}</span>}
                 </NavLink>
               ))}
@@ -309,22 +329,26 @@ export function Shell({ children }: { children: ReactNode }) {
             )}
           </nav>
           <div className="spacer" />
-          <button className="jump" onClick={() => setPalette(true)}>
-            <Search size={16} />
-            <span>{t('shell.jumpTo')}</span>
-            <kbd>⌘K</kbd>
-          </button>
+          {staff && (
+            <button className="jump" onClick={() => setPalette(true)}>
+              <Search size={16} />
+              <span>{t('shell.jumpTo')}</span>
+              <kbd>⌘K</kbd>
+            </button>
+          )}
           <LanguageSelector />
           <ThemeSelector />
-          <button className="icon-btn" title={t('shell.driftPending')} aria-label={t('shell.driftPending')} onClick={() => navigate('/drift')}>
-            <Inbox size={18} strokeWidth={1.8} />
-            {pending > 0 && <span className="dot" />}
-          </button>
+          {staff && (
+            <button className="icon-btn" title={t('shell.driftPending')} aria-label={t('shell.driftPending')} onClick={() => navigate('/drift')}>
+              <Inbox size={18} strokeWidth={1.8} />
+              {pending > 0 && <span className="dot" />}
+            </button>
+          )}
           <UserMenu name={displayName} role={role} initials={initials} onSignOut={logout} />
         </header>
         <main className="main">{children}</main>
       </div>
-      {palette && <CommandPalette onClose={() => setPalette(false)} />}
+      {palette && staff && <CommandPalette onClose={() => setPalette(false)} />}
     </div>
   );
 }

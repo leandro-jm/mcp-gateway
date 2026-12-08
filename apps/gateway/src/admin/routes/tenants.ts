@@ -1,4 +1,5 @@
 import {
+  approvalSettingsSchema,
   artifactSettingsSchema,
   compositionSettingsSchema,
   Forbidden,
@@ -38,6 +39,7 @@ function validateSettings(settings: Record<string, unknown> | undefined): void {
     ['pii', piiSettingsSchema, settings.pii ?? {}],
     ['composition', compositionSettingsSchema, settings.composition ?? {}],
     ['artifacts', artifactSettingsSchema, settings.artifacts ?? {}],
+    ['approvals', approvalSettingsSchema, settings.approvals ?? {}],
   ];
   const issues = sections.flatMap(([name, schema, value]) => {
     const r = schema.safeParse(value);

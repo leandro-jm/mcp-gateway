@@ -80,6 +80,7 @@ export function toCallEventRow(ev: CallEvent): CallEventInsert {
     gate: (ev.gate as JsonObject | null | undefined) ?? null,
     taint: (ev.taint as JsonObject | null | undefined) ?? null,
     pinnedVersion: ev.pinnedVersion ?? null,
+    approval: (ev.approval as JsonObject | null | undefined) ?? null,
   };
 }
 

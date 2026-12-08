@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { BodyMapping, OperationRef, ParamMapping, ResponseMapping, ToolAnnotations } from '@mcp-gateway/core';
+import { annotationsFromEffect, type BodyMapping, type EffectSource, type OperationRef, type ParamMapping, type ResponseMapping, type ToolAnnotations, type ToolEffect } from '@mcp-gateway/core';
+import { effectFor } from './effect';
 import type { JsonSchema, NormalizedOperation, NormalizedSpec } from './normalize';
 
 export interface GeneratedTool {
@@ -10,6 +11,9 @@ export interface GeneratedTool {
   description: string;
   inputSchema: JsonSchema;
   outputSchema: JsonSchema | null;
+  /** Server-side effect (ADR-031); `annotations` are derived from it. */
+  effect: ToolEffect;
+  effectSource: EffectSource;
   annotations: ToolAnnotations;
   operationRef: OperationRef;
   tags: string[];
@@ -482,7 +486,8 @@ export function generateTools(spec: NormalizedSpec, opts: GenerateOptions): Gene
     if (used.has(name)) name = clampName(`${name.slice(0, MAX_NAME - 7)}_${shortHash(op.key)}`, op.key);
     used.add(name);
 
-    const annotations = annotationsFor(op.method);
+    const { effect, source: effectSource } = effectFor({ method: op.method, path: op.path, operationId: op.operationId, extensions: op.extensions });
+    const annotations = annotationsFromEffect(effect, annotationsFor(op.method));
     const input = buildInput(spec, op, ctx);
     const output = buildOutput(op);
     const operationRef: OperationRef = {
@@ -502,6 +507,8 @@ export function generateTools(spec: NormalizedSpec, opts: GenerateOptions): Gene
       description: buildDescription(op, maxDesc),
       inputSchema: input.schema,
       outputSchema: output.schema,
+      effect,
+      effectSource,
       annotations,
       operationRef,
       tags: op.tags,

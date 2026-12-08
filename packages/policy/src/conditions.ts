@@ -25,12 +25,25 @@ export const argConstraintSchema = z.union([
   }),
 ]);
 
+export const APPROVAL_TTL = { min: 60, max: 86_400, default: 3_600 } as const;
+
+export const approvalSchema = z
+  .object({
+    /** `self`: the human the agent acts for; `role`: someone else holding `role` (four eyes). */
+    approver: z.enum(['self', 'role']).default('self'),
+    role: z.string().min(1).optional(),
+    ttlSec: z.number().int().min(APPROVAL_TTL.min).max(APPROVAL_TTL.max).default(APPROVAL_TTL.default),
+  })
+  .refine((a) => a.approver !== 'role' || !!a.role, { path: ['role'], message: 'role is required when approver is role' });
+
 export const conditionsSchema = z
   .object({
     timeWindows: z.array(timeWindowSchema).optional(),
     args: z.array(argConstraintSchema).optional(),
     /** Per-subject call limit for the tools covered by the rule (obligation enforced by the gateway). */
     rate: z.object({ limit: z.number().int().positive(), windowSec: z.number().int().positive().default(60) }).optional(),
+    /** Who approves a call covered by a `require_approval` rule, and for how long the request lives (ADR-031). */
+    approval: approvalSchema.optional(),
   })
   .default({});
 

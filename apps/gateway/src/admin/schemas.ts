@@ -1,4 +1,4 @@
-import { credentialInputSchema, CREDENTIAL_TYPES } from '@mcp-gateway/core';
+import { credentialInputSchema, CREDENTIAL_TYPES, EFFECT_SOURCES, TOOL_EFFECTS } from '@mcp-gateway/core';
 import { LOCALES } from '@mcp-gateway/i18n';
 import { z } from 'zod';
 
@@ -192,6 +192,8 @@ export const importPreviewSchema = z
         description: z.string(),
         inputSchema: jsonObject,
         annotations: jsonObject,
+        effect: z.enum(TOOL_EFFECTS),
+        effectSource: z.enum(EFFECT_SOURCES),
       }),
     ),
   })
@@ -248,6 +250,9 @@ export const toolSchema = z
       idempotentHint: z.boolean().optional(),
       openWorldHint: z.boolean().optional(),
     }),
+    effect: z.enum(TOOL_EFFECTS).describe('Effective effect (override or generated, ADR-031)'),
+    generatedEffect: z.enum(TOOL_EFFECTS).describe('Effect from the generator, before the override'),
+    effectSource: z.enum(EFFECT_SOURCES),
     state: toolStateEnum,
     specHash: z.string().nullable(),
     version: z.number().int(),
@@ -276,6 +281,11 @@ export const toolPatchSchema = z
     title: z.string().max(200).nullable().optional(),
     description: z.string().max(4000).nullable().optional(),
     inputSchema: jsonObject.nullable().optional().describe('JSON Merge Patch over the generated schema'),
+    effect: z
+      .enum(TOOL_EFFECTS)
+      .nullable()
+      .optional()
+      .describe('Effect override (ADR-031). Owners may only raise the severity; lowering it, or removing an override, needs gateway-admin'),
   })
   .describe('Owner overrides. `null` removes the field override.');
 
@@ -340,12 +350,22 @@ export const snippetsSchema = z
   .meta({ id: 'McpSnippets' });
 
 // ------------------------------------------------------------- policies
+const policyRuleEffect = z.enum(['allow', 'deny', 'require_approval']);
+
+export const approvalObligationSchema = z.object({
+  ruleId: z.string(),
+  approver: z.enum(['self', 'role']),
+  role: z.string().optional(),
+  ttlSec: z.number().int(),
+  conditional: z.boolean().optional(),
+});
+
 export const policySchema = z
   .object({
     id: z.uuid(),
     subjectType: z.enum(['role', 'client', 'user', 'group']),
     subject: z.string(),
-    effect: z.enum(['allow', 'deny']),
+    effect: policyRuleEffect,
     toolPattern: z.string(),
     conditions: jsonObject,
     priority: z.number().int(),
@@ -358,9 +378,9 @@ export const policySchema = z
 export const policyCreateSchema = z.object({
   subjectType: z.enum(['role', 'client', 'user', 'group']),
   subject: z.string().min(1).describe('Subject value; `*` = any'),
-  effect: z.enum(['allow', 'deny']),
-  toolPattern: z.string().min(1).describe('Glob over the name or `annotation:<hint>`'),
-  conditions: jsonObject.optional().describe('{ timeWindows?, args?, rate? }'),
+  effect: policyRuleEffect.describe('`require_approval` never grants access: it adds a human approval to calls allowed by other rules (ADR-031)'),
+  toolPattern: z.string().min(1).describe('Glob over the name, `effect:<effect>` or `annotation:<hint>`'),
+  conditions: jsonObject.optional().describe('{ timeWindows?, args?, rate?, approval? } (`approval` only on require_approval rules)'),
   priority: z.number().int().optional(),
   description: z.string().nullable().optional(),
 });
@@ -388,9 +408,12 @@ export const decisionSchema = z
     ruleId: z.string().nullable(),
     explanation: z.string(),
     rule: policySchema.nullable(),
-    obligations: z.object({ rateLimits: z.array(z.object({ ruleId: z.string(), limit: z.number(), windowSec: z.number() })) }),
-    trace: z.array(z.object({ ruleId: z.string(), effect: z.enum(['allow', 'deny']), matched: z.boolean(), note: z.string() })),
-    tool: z.object({ id: z.uuid(), name: z.string(), state: toolStateEnum, annotations: jsonObject }),
+    obligations: z.object({
+      rateLimits: z.array(z.object({ ruleId: z.string(), limit: z.number(), windowSec: z.number() })),
+      approval: approvalObligationSchema.optional(),
+    }),
+    trace: z.array(z.object({ ruleId: z.string(), effect: policyRuleEffect, matched: z.boolean(), note: z.string() })),
+    tool: z.object({ id: z.uuid(), name: z.string(), state: toolStateEnum, annotations: jsonObject, effect: z.enum(TOOL_EFFECTS) }),
   })
   .meta({ id: 'PolicyDecision' });
 
@@ -490,6 +513,7 @@ export const manualToolSchema = z.object({
     .optional(),
   outputSchema: jsonObject.optional(),
   exampleResponse: z.unknown().optional().describe('Sample response used to infer the output schema'),
+  effect: z.enum(TOOL_EFFECTS).optional().describe('Server-side effect (ADR-031). Owners may only raise the one derived from the method and path'),
   annotations: z
     .object({ readOnlyHint: z.boolean().optional(), destructiveHint: z.boolean().optional(), idempotentHint: z.boolean().optional() })
     .optional(),
@@ -1024,3 +1048,39 @@ export const oauthClientSchema = z
 
 export const oauthClientQuery = pageQuery.extend({ kind: z.enum(['cimd', 'dcr']).optional() });
 export const oauthClientPatchSchema = z.object({ disabled: z.boolean().describe('Disabling revokes every grant of the app on all tenants') });
+
+// ------------------------------------------------------------- approvals (F21.6, ADR-031)
+export const approvalStatusSchema = z.enum(['pending', 'approved', 'rejected', 'expired', 'consumed']);
+
+export const approvalQuery = z.object({
+  status: approvalStatusSchema.optional(),
+  /** `decidable` (default): what the caller may decide; `mine`: what the caller asked for; `all`: gateway-admin only. */
+  scope: z.enum(['decidable', 'mine', 'all']).default('decidable'),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+});
+
+export const approvalSchema = z
+  .object({
+    id: z.uuid(),
+    /** Effective status: a pending or approved request past its validity reads as `expired`. */
+    status: approvalStatusSchema,
+    tool: z.object({ id: z.uuid(), name: z.string(), version: z.number().int(), effect: z.enum(TOOL_EFFECTS) }),
+    requester: z.string(),
+    clientId: z.string().nullable(),
+    approver: z.object({ kind: z.enum(['self', 'role']), role: z.string().nullable() }),
+    ruleId: z.string(),
+    canDecide: z.boolean(),
+    url: z.string(),
+    createdAt: isoDate,
+    expiresAt: isoDate,
+    decidedBy: z.string().nullable(),
+    decidedAt: isoDate.nullable(),
+    note: z.string().nullable(),
+    consumedAt: isoDate.nullable(),
+    /** Redacted arguments (detail only; dropped once decided negatively, used or expired). */
+    args: z.unknown().optional(),
+    argsTruncated: z.boolean().optional(),
+  })
+  .meta({ id: 'ApprovalRequest' });
+
+export const approvalDecisionSchema = z.object({ note: z.string().trim().max(500).optional() });

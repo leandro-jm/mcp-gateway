@@ -172,6 +172,46 @@ describe('tool registration by the crawler', () => {
     expect(await drift(t.id)).toHaveLength(driftBefore);
   });
 
+  /** The spec as the previous scenarios left it. */
+  const currentSpec = () => {
+    const spec = rhOpenApiSpec('http://up.local') as Spec;
+    spec.paths['/colaboradores'].get.parameters.push({ name: 'cargo', in: 'query', schema: { type: 'string' } });
+    spec.paths['/colaboradores'].get.summary = 'Lista colaboradores ativos';
+    spec.components.schemas.NovaMarcacao.required.push('origem');
+    return spec;
+  };
+
+  it('ADR-031 — a tool that becomes riskier goes back to disabled with breaking drift', async () => {
+    const t = await tool('rh_colaborador_get');
+    expect(t).toMatchObject({ effect: 'read', effectSource: 'method' });
+    await h.services.repos.tools.setState(tenantId, t.id, t.state, 'enabled');
+    const spec = currentSpec();
+    spec.paths['/colaboradores/{id}'].get['x-mcp-effect'] = 'financial';
+    expect((await crawl(spec)).stats).toMatchObject({ breaking: 1 });
+    const after = await tool('rh_colaborador_get');
+    expect(after).toMatchObject({ state: 'disabled', effect: 'financial', effectSource: 'spec' });
+    expect(after.annotations).toEqual({ readOnlyHint: false, destructiveHint: true, openWorldHint: true });
+    const [d] = await drift(t.id);
+    expect(d!.kind).toBe('breaking');
+    expect((d!.diff as any).changes).toEqual(expect.arrayContaining([{ kind: 'effect_changed', path: 'effect', breaking: true, from: 'read', to: 'financial' }]));
+    // back to read: a safer effect is a plain change
+    expect((await crawl(currentSpec())).stats).toMatchObject({ breaking: 0, updated: 1 });
+    expect(await tool('rh_colaborador_get')).toMatchObject({ effect: 'read', state: 'disabled' });
+  });
+
+  it('ADR-031 — legacy rows (migration 0027) are reclassified silently', async () => {
+    const t = await tool('rh_marcacao_delete');
+    await h.services.repos.tools.setState(tenantId, t.id, t.state, 'enabled');
+    // as migration 0027 leaves a row: effect from the old annotations, NULL hash
+    await h.services.repos.tools.update(tenantId, t.id, { specHash: null, effect: 'write', effectSource: 'method', annotations: { readOnlyHint: false } });
+    const driftBefore = (await drift(t.id)).length;
+    expect((await crawl(currentSpec())).stats).toMatchObject({ breaking: 0, updated: 0 });
+    const after = await tool('rh_marcacao_delete');
+    expect(after).toMatchObject({ state: 'enabled', effect: 'destructive', version: t.version });
+    expect(after.specHash).not.toBeNull();
+    expect(await drift(t.id)).toHaveLength(driftBefore);
+  });
+
   it('a parse failure records the run as failed with a translatable error', async () => {
     await h.services.repos.sources.update(tenantId, sourceId, { openapiInline: { openapi: '9.9.9' } });
     const run = await runCrawl(h.services, { tenantId, sourceId, trigger: 'manual' });

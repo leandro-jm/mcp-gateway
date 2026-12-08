@@ -1,4 +1,4 @@
-import type { OperationRef, ToolAnnotations } from '@mcp-gateway/core';
+import { TOOL_EFFECTS, type EffectSource, type OperationRef, type ToolAnnotations } from '@mcp-gateway/core';
 import { sql } from 'drizzle-orm';
 import {
   bigserial,
@@ -43,8 +43,9 @@ export const credentialType = pgEnum('credential_type', [
 ]);
 export const toolKind = pgEnum('tool_kind', ['openapi', 'manual', 'composite']);
 export const toolState = pgEnum('tool_state', ['disabled', 'enabled', 'deprecated', 'removed']);
+export const toolEffect = pgEnum('tool_effect', TOOL_EFFECTS);
 export const subjectType = pgEnum('subject_type', ['role', 'client', 'user', 'group']);
-export const policyEffect = pgEnum('policy_effect', ['allow', 'deny']);
+export const policyEffect = pgEnum('policy_effect', ['allow', 'deny', 'require_approval']);
 export const failureMode = pgEnum('failure_mode', ['abort', 'partial']);
 export const compositeStatus = pgEnum('composite_status', ['draft', 'valid', 'invalid']);
 export const piiScope = pgEnum('pii_scope', ['global', 'source', 'tool']);
@@ -65,6 +66,7 @@ export const llmProvider = pgEnum('llm_provider', ['anthropic', 'openai', 'opena
 /** How an OpenAI-compatible provider is asked for JSON: strict `json_schema` or plain `json_object`. */
 export const llmJsonMode = pgEnum('llm_json_mode', ['schema', 'object']);
 /** Decision-model provider of the tool router (F19, ADR-025). */
+export const approvalStatus = pgEnum('approval_status', ['pending', 'approved', 'rejected', 'expired', 'consumed']);
 export const decisionProvider = pgEnum('decision_provider', ['openai_decisions', 'jev']);
 
 // ---------------------------------------------------------------- types
@@ -318,6 +320,10 @@ export const tools = pgTable(
     operationRef: jsonb('operation_ref').$type<OperationRef>(),
     inputSchema: jsonb('input_schema').$type<JsonObject>().notNull(),
     outputSchema: jsonb('output_schema').$type<JsonObject>(),
+    /** Server-side effect (ADR-031); the effective one is `overrides.effect ?? effect`. */
+    effect: toolEffect('effect').notNull().default('write'),
+    effectSource: text('effect_source').$type<EffectSource>().notNull().default('method'),
+    /** MCP hints derived from the effect when the tool was generated. */
     annotations: jsonb('annotations').$type<ToolAnnotations>().notNull().default({}),
     state: toolState('state').notNull().default('disabled'),
     specHash: text('spec_hash'),
@@ -629,6 +635,8 @@ export const callEvents = pgTable(
     gate: jsonb('gate').$type<JsonObject>(),
     taint: jsonb('taint').$type<JsonObject>(),
     pinnedVersion: text('pinned_version'),
+    /** Human approval summary (ADR-031): outcome, channel and request id; never arguments. */
+    approval: jsonb('approval').$type<JsonObject>(),
   },
   (t) => [
     primaryKey({ columns: [t.callId, t.ts] }),
@@ -809,4 +817,41 @@ export const artifacts = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('artifacts_tenant_session_idx').on(t.tenantId, t.sessionId, t.createdAt), index('artifacts_expires_idx').on(t.expiresAt)],
+);
+
+/**
+ * Human approval requests (F21.5, ADR-031): bound to tenant, requester, tool, version and the
+ * keyed hash of the arguments; used once. `args_preview` is redacted, capped and encrypted.
+ */
+export const approvalRequests = pgTable(
+  'approval_requests',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    requesterSub: text('requester_sub').notNull(),
+    clientId: text('client_id'),
+    toolId: uuid('tool_id').notNull(),
+    toolVersion: integer('tool_version').notNull(),
+    toolName: text('tool_name').notNull(),
+    toolEffect: toolEffect('tool_effect').notNull(),
+    argsHash: text('args_hash').notNull(),
+    argsPreview: text('args_preview'),
+    ruleId: text('rule_id').notNull(),
+    approverKind: text('approver_kind').$type<'self' | 'role'>().notNull(),
+    approverRole: text('approver_role'),
+    status: approvalStatus('status').notNull().default('pending'),
+    decidedBy: text('decided_by'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    decisionNote: text('decision_note'),
+    callId: uuid('call_id').notNull(),
+    consumedCallId: uuid('consumed_call_id'),
+    /** Approval used, or a rejection/expiry already reported to the agent. */
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('approval_requests_binding_idx').on(t.tenantId, t.requesterSub, t.toolId, t.argsHash).where(sql`consumed_at IS NULL`),
+    index('approval_requests_tenant_created_idx').on(t.tenantId, t.createdAt),
+  ],
 );

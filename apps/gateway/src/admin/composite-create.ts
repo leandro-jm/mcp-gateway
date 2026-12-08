@@ -44,6 +44,8 @@ export async function createComposite(
     description: def.description,
     inputSchema: def.input,
     outputSchema: null,
+    effect: v.effect,
+    effectSource: 'composite',
     annotations: v.annotations,
     state: 'disabled',
     ownerTeam,

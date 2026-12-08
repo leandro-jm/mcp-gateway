@@ -46,6 +46,7 @@ export const common = defineMessages('common', {
 /** Resource names used by `NotFound` (the English id also goes to `details.resource`). */
 export const resource = defineMessages('resource', {
   en: {
+    'resource.approval': 'approval request',
     'resource.artifact': 'artifact',
     'resource.call': 'call',
     'resource.debugCapture': 'debug capture',
@@ -71,6 +72,7 @@ export const resource = defineMessages('resource', {
     'resource.virtualServer': 'virtual server',
   },
   'pt-BR': {
+    'resource.approval': 'pedido de aprovação',
     'resource.artifact': 'artefato',
     'resource.call': 'chamada',
     'resource.debugCapture': 'captura de debug',
@@ -96,6 +98,7 @@ export const resource = defineMessages('resource', {
     'resource.virtualServer': 'servidor virtual',
   },
   es: {
+    'resource.approval': 'solicitud de aprobación',
     'resource.artifact': 'artefacto',
     'resource.call': 'llamada',
     'resource.debugCapture': 'captura de debug',

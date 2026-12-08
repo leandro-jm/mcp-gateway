@@ -48,7 +48,7 @@ describe('catastrophic regular expressions in composite expressions', () => {
 
   it('validateComposite rejects unsafe regex literals at write time', () => {
     const catalog = new Map<string, CatalogTool>([
-      ['t', { id: 't', name: 't', kind: 'openapi', state: 'enabled', inputSchema: { type: 'object', properties: { v: {} } }, annotations: {} }],
+      ['t', { id: 't', name: 't', kind: 'openapi', state: 'enabled', inputSchema: { type: 'object', properties: { v: {} } }, annotations: {}, effect: 'read' }],
     ]);
     const def = parseComposite({
       name: 'redos',

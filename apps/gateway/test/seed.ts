@@ -67,6 +67,8 @@ export async function seedRhTenant(
       operationRef: g.operationRef,
       inputSchema: g.inputSchema,
       outputSchema: g.outputSchema,
+      effect: g.effect,
+      effectSource: g.effectSource,
       annotations: g.annotations,
       specHash: g.specHash,
       tags: g.tags,

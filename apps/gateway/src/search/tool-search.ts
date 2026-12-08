@@ -13,8 +13,9 @@ const RRF_K = 60;
 
 /** Intent prior: breaks ties between operations on the same resource (read vs write, one vs many). */
 function intentPrior(tool: SnapshotTool, intent: QueryIntent): number {
-  if (intent === 'write') return tool.annotations.readOnlyHint ? 0 : 0.1;
-  if (!tool.annotations.readOnlyHint) return 0;
+  const readOnly = tool.effect === 'read';
+  if (intent === 'write') return readOnly ? 0 : 0.1;
+  if (!readOnly) return 0;
   const verb = tool.baseName.split('_').at(-1);
   const one = verb === 'get' || Boolean((tool.inputSchema.required as string[] | undefined)?.includes('id'));
   return 0.15 + ((intent === 'read-one') === one ? 0.1 : 0);

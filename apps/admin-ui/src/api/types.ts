@@ -1,3 +1,4 @@
+import type { ToolEffect } from '../lib/labels';
 import type { Locale } from '@mcp-gateway/i18n';
 
 export type ToolState = 'disabled' | 'enabled' | 'deprecated' | 'removed';
@@ -69,7 +70,11 @@ export interface Tool {
   operationRef: { method: string; path: string; operationId?: string } | null;
   inputSchema: Record<string, unknown>;
   outputSchema: Record<string, unknown> | null;
-  annotations: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean };
+  annotations: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
+  /** Effective effect (override or generated, ADR-031). */
+  effect: ToolEffect;
+  generatedEffect: ToolEffect;
+  effectSource: 'method' | 'heuristic' | 'spec' | 'manual' | 'composite';
   state: ToolState;
   version: number;
   ownerTeam: string | null;
@@ -128,7 +133,7 @@ export interface ImportPreview {
     toolName: string | null;
     skipped: 'deprecated' | 'x-mcp-ignore' | null;
   }>;
-  tools: Array<{ operationKey: string; name: string; title: string; description: string; inputSchema: Record<string, unknown>; annotations: Record<string, unknown> }>;
+  tools: Array<{ operationKey: string; name: string; title: string; description: string; inputSchema: Record<string, unknown>; annotations: Record<string, unknown>; effect: ToolEffect }>;
 }
 
 export interface ImportResult {
@@ -174,7 +179,8 @@ export interface Policy {
   id: string;
   subjectType: 'role' | 'client' | 'user' | 'group';
   subject: string;
-  effect: 'allow' | 'deny';
+  /** `require_approval` never grants access: it adds a human approval (ADR-031). */
+  effect: 'allow' | 'deny' | 'require_approval';
   toolPattern: string;
   conditions: Record<string, unknown>;
   priority: number;
@@ -187,7 +193,10 @@ export interface Decision {
   ruleId: string | null;
   explanation: string;
   rule: Policy | null;
-  obligations: { rateLimits: Array<{ ruleId: string; limit: number; windowSec: number }> };
+  obligations: {
+    rateLimits: Array<{ ruleId: string; limit: number; windowSec: number }>;
+    approval?: { ruleId: string; approver: 'self' | 'role'; role?: string; ttlSec: number; conditional?: boolean };
+  };
   trace: Array<{ ruleId: string; effect: string; matched: boolean; note: string }>;
 }
 
@@ -645,4 +654,26 @@ export interface OAuthClient {
   lastUsedAt: string | null;
   disabledAt: string | null;
   createdAt: string;
+}
+
+/** Human approval request of one call (F21.6, ADR-031). */
+export interface ApprovalRequest {
+  id: string;
+  status: 'pending' | 'approved' | 'rejected' | 'expired' | 'consumed';
+  tool: { id: string; name: string; version: number; effect: ToolEffect };
+  requester: string;
+  clientId: string | null;
+  approver: { kind: 'self' | 'role'; role: string | null };
+  ruleId: string;
+  canDecide: boolean;
+  url: string;
+  createdAt: string;
+  expiresAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  note: string | null;
+  consumedAt: string | null;
+  /** Detail only: the redacted arguments, while the request can still be decided or used. */
+  args?: unknown;
+  argsTruncated?: boolean;
 }

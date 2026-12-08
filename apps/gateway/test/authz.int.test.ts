@@ -92,7 +92,7 @@ describe('per-tool authorization in the data plane (F4.3)', () => {
     expect(b).toMatchObject({ effect: 'deny', reason: 'explicit_deny', rule: { effect: 'deny', toolPattern: 'rh_escalas_list' } });
     const c = await sim({ subject: { clientId: 'ponto-bot' }, tool: 'rh_marcacao_delete' });
     expect(c).toMatchObject({ effect: 'deny', reason: 'destructive_requires_explicit_allow' });
-    expect(c.trace[0].note).toContain('destructive');
+    expect(c.trace[0].note).toContain('high-risk');
     const d = await sim({ subject: { groups: ['gestores'], claims: { unidades: ['uni-1'] } }, tool: 'rh_colaboradores_list', args: { unidade_id: 'uni-2' } });
     expect(d).toMatchObject({ effect: 'deny', reason: 'conditions_not_met' });
     expect(d.explanation).toContain('args.unidade_id in claims.unidades');
@@ -108,5 +108,37 @@ describe('per-tool authorization in the data plane (F4.3)', () => {
     expect((await c.listTools()).tools.map((t) => t.name)).toEqual(['rh_escalas_list']);
     await adminCall('DELETE', `/policies/${created.json().id}`);
     expect((await c.listTools()).tools).toHaveLength(0);
+  });
+
+  it('require_approval rules (ADR-031): validated on write, never grant access, show up as an obligation', async () => {
+    const bad = [
+      { subjectType: 'role', subject: 'x', effect: 'allow', toolPattern: '*', conditions: { approval: { approver: 'self' } } },
+      { subjectType: 'role', subject: 'x', effect: 'require_approval', toolPattern: '*', conditions: { rate: { limit: 1 } } },
+      { subjectType: 'role', subject: 'x', effect: 'require_approval', toolPattern: '*', conditions: { approval: { approver: 'role' } } },
+      { subjectType: 'role', subject: 'x', effect: 'require_approval', toolPattern: '*', conditions: { approval: { ttlSec: 5 } } },
+    ];
+    for (const body of bad) expect((await adminCall('POST', '/policies', body)).statusCode).toBe(400);
+
+    const rule = await adminCall('POST', '/policies', {
+      subjectType: 'client',
+      subject: 'ponto-bot',
+      effect: 'require_approval',
+      toolPattern: 'rh_marcacao_create',
+      conditions: { approval: { approver: 'role', role: 'rh-gestor' } },
+    });
+    expect(rule.statusCode).toBe(201);
+    // switching an existing rule to allow while it keeps `approval` is rejected too
+    expect((await adminCall('PATCH', `/policies/${rule.json().id}`, { effect: 'allow' })).statusCode).toBe(400);
+
+    const sim = async (body: unknown) => (await adminCall('POST', '/policies/simulate', body)).json();
+    expect(await sim({ subject: { clientId: 'ponto-bot' }, tool: 'rh_marcacao_create', args: {} })).toMatchObject({
+      effect: 'allow',
+      obligations: { approval: { ruleId: rule.json().id, approver: 'role', role: 'rh-gestor', ttlSec: 3600 } },
+      tool: { effect: 'write' },
+    });
+    // alone it grants nothing
+    const visitor = await sim({ subject: { clientId: 'outro' }, tool: 'rh_marcacao_create', args: {} });
+    expect(visitor.effect).toBe('deny');
+    await adminCall('DELETE', `/policies/${rule.json().id}`);
   });
 });

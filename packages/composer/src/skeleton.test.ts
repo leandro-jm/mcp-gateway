@@ -22,7 +22,7 @@ describe('skeletonFromSequence (F15.20)', () => {
       expect.objectContaining({ id: 'colaborador_get', tool: 'rh_colaborador_get', args: { id: '$input.id' } }),
       expect.objectContaining({ id: 'escalas_list', tool: 'rh_escalas_list', args: { colaborador: '$steps.colaborador_get.id' } }),
     ]);
-    const catalog = new Map([colab, escalas].map((t, i) => [t.name, { id: `t${i}`, name: t.name, kind: 'openapi' as const, state: 'enabled' as const, inputSchema: t.inputSchema, annotations: { readOnlyHint: true } }]));
+    const catalog = new Map([colab, escalas].map((t, i) => [t.name, { id: `t${i}`, name: t.name, kind: 'openapi' as const, state: 'enabled' as const, inputSchema: t.inputSchema, annotations: { readOnlyHint: true }, effect: 'read' as const }]));
     const result = validateComposite(def, catalog);
     expect(result.errors).toEqual([]);
     expect(result.levels).toEqual([['colaborador_get'], ['escalas_list']]);

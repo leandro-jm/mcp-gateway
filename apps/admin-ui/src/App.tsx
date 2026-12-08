@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
-import { Shell } from './components/Shell';
+import { useSession } from './api/session';
+import { isStaff, Shell } from './components/Shell';
 import { PageSkeleton } from './components/Skeleton';
 import { useOnboarding } from './lib/onboarding';
 
@@ -14,6 +15,7 @@ const ComposerPage = lazy(() => import('./pages/Composer').then((m) => ({ defaul
 const PoliciesPage = lazy(() => import('./pages/Policies').then((m) => ({ default: m.PoliciesPage })));
 const PiiPage = lazy(() => import('./pages/Pii').then((m) => ({ default: m.PiiPage })));
 const ProjectionsPage = lazy(() => import('./pages/Projections').then((m) => ({ default: m.ProjectionsPage })));
+const ApprovalsPage = lazy(() => import('./pages/Approvals').then((m) => ({ default: m.ApprovalsPage })));
 const DriftPage = lazy(() => import('./pages/Drift').then((m) => ({ default: m.DriftPage })));
 const ObservabilityPage = lazy(() => import('./pages/Observability').then((m) => ({ default: m.ObservabilityPage })));
 const CallsPage = lazy(() => import('./pages/Calls').then((m) => ({ default: m.CallsPage })));
@@ -27,9 +29,16 @@ const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ defaul
 
 /** The app opens on the getting-started guide while its essential steps are pending (ADR-023). */
 function HomeRedirect() {
+  const { me } = useSession();
   const onboarding = useOnboarding();
+  if (!isStaff(me)) return <Navigate to="/approvals" replace />;
   if (onboarding.isLoading) return <PageSkeleton />;
   return <Navigate to={onboarding.essentialComplete || onboarding.dismissed ? '/tools' : '/onboarding'} replace />;
+}
+
+function FallbackRedirect() {
+  const { me } = useSession();
+  return <Navigate to={isStaff(me) ? '/tools' : '/approvals'} replace />;
 }
 
 export function App() {
@@ -47,6 +56,8 @@ export function App() {
           <Route path="/policies" element={<PoliciesPage />} />
           <Route path="/pii" element={<PiiPage />} />
           <Route path="/projections" element={<ProjectionsPage />} />
+          <Route path="/approvals" element={<ApprovalsPage />} />
+          <Route path="/approvals/:id" element={<ApprovalsPage />} />
           <Route path="/drift" element={<DriftPage />} />
           <Route path="/observability" element={<ObservabilityPage />} />
           <Route path="/calls" element={<CallsPage />} />
@@ -57,7 +68,7 @@ export function App() {
           <Route path="/tenants" element={<TenantsPage />} />
           <Route path="/tokens" element={<TokensPage />} />
           <Route path="/settings" element={<SettingsPage />} />
-          <Route path="*" element={<Navigate to="/tools" replace />} />
+          <Route path="*" element={<FallbackRedirect />} />
         </Routes>
       </Suspense>
     </Shell>

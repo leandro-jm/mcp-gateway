@@ -28,3 +28,4 @@ export * from './subject-refs';
 export * from './platform-usage';
 export * from './debug-captures';
 export * from './agent-analytics';
+export * from './approvals';

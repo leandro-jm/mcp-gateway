@@ -44,6 +44,7 @@ export function recordCallMetrics(metrics: Metrics, ev: CallEvent): void {
     }
     if (ev.toolId) metrics.gatewayOverhead.observe({ tenant }, overheadMs(ev) / 1000);
     if (ev.decision !== 'allow' && ev.errorStage) metrics.callErrors.inc({ tenant, stage: ev.errorStage });
+    if (ev.approval) metrics.approvals.inc({ tenant, outcome: ev.approval.outcome, via: ev.approval.via ?? 'none' });
   }
   if (ev.tokensSavedProjection) metrics.tokensSaved.inc({ tenant, mechanism: 'projection' }, ev.tokensSavedProjection);
   if (ev.tokensSavedArtifact) metrics.tokensSaved.inc({ tenant, mechanism: 'artifact' }, ev.tokensSavedArtifact);

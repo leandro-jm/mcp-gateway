@@ -8,6 +8,8 @@ exports[`tool generation > snapshot of the tools generated from the HR spec 1`] 
       "readOnlyHint": false,
     },
     "description": "Remove uma marcação.",
+    "effect": "destructive",
+    "effectSource": "method",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -38,7 +40,7 @@ exports[`tool generation > snapshot of the tools generated from the HR spec 1`] 
       "path": "/marcacoes/{id}",
     },
     "outputSchema": null,
-    "specHash": "140727fc4cd05cd9a00df219bd5d4f7bf482a852491ef82b34b6c07f872b4593",
+    "specHash": "84f1be775d2c7b1ad35771ca5126a0337f953740e55d60b64ba6536637755d52",
     "tags": [
       "marcacoes",
     ],
@@ -49,6 +51,8 @@ exports[`tool generation > snapshot of the tools generated from the HR spec 1`] 
       "readOnlyHint": true,
     },
     "description": "Lista colaboradores. Retorna a lista paginada de colaboradores. Permite filtrar por unidade e por nome.",
+    "effect": "read",
+    "effectSource": "method",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -205,7 +209,7 @@ exports[`tool generation > snapshot of the tools generated from the HR spec 1`] 
       ],
       "type": "object",
     },
-    "specHash": "bf5b4e5bcb68bde41e4bcf9260927a599843c4cf472a83dc7c12c2bebb4e2552",
+    "specHash": "ab7d842e684275213388407f314f124d87e719ae0e202a16038d615096f16af9",
     "tags": [
       "colaboradores",
     ],
@@ -216,6 +220,8 @@ exports[`tool generation > snapshot of the tools generated from the HR spec 1`] 
       "readOnlyHint": true,
     },
     "description": "Busca um colaborador pelo id.",
+    "effect": "read",
+    "effectSource": "method",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -315,7 +321,7 @@ exports[`tool generation > snapshot of the tools generated from the HR spec 1`] 
       ],
       "type": "object",
     },
-    "specHash": "f0eea5025e3ad1c22ff15d4711f17d802d2bc4b82acb74f74c005a85271b5dbe",
+    "specHash": "1b86c79d4c8bdf6786e0fac541107efe04b2e09537b664cd225c8c9e7a5f25ea",
     "tags": [
       "colaboradores",
     ],
@@ -326,6 +332,8 @@ exports[`tool generation > snapshot of the tools generated from the HR spec 1`] 
       "readOnlyHint": true,
     },
     "description": "Lista escalas de trabalho.",
+    "effect": "read",
+    "effectSource": "method",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -394,7 +402,7 @@ exports[`tool generation > snapshot of the tools generated from the HR spec 1`] 
       ],
       "type": "object",
     },
-    "specHash": "dd6b800b4e4117565ecfb5c93a45d82d23466ef227abbc33299d147c6b78eb5a",
+    "specHash": "e113e625e40b3fb6b7026d7c7bc4604f4cebf49ff2014c4d4f695236f150ed25",
     "tags": [
       "escalas",
     ],
@@ -405,6 +413,8 @@ exports[`tool generation > snapshot of the tools generated from the HR spec 1`] 
       "readOnlyHint": true,
     },
     "description": "Lista marcações de ponto.",
+    "effect": "read",
+    "effectSource": "method",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -498,7 +508,7 @@ exports[`tool generation > snapshot of the tools generated from the HR spec 1`] 
       ],
       "type": "object",
     },
-    "specHash": "948d364bcc2f47a5a1df79548daa15522bd56d9f37b66e599b139374a42272d5",
+    "specHash": "a0065bc62b787f4aed6e1d2a4cb5d458dcec84539369d5acfd0ad2636ae0e1af",
     "tags": [
       "marcacoes",
     ],
@@ -509,6 +519,8 @@ exports[`tool generation > snapshot of the tools generated from the HR spec 1`] 
       "readOnlyHint": false,
     },
     "description": "Registra uma marcação de ponto. Registra uma marcação de entrada ou saída para o colaborador.",
+    "effect": "write",
+    "effectSource": "method",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -611,7 +623,7 @@ exports[`tool generation > snapshot of the tools generated from the HR spec 1`] 
       ],
       "type": "object",
     },
-    "specHash": "b4d62042b96511b93c5826e1c19284979190e986f01139175ceeda68981f41ea",
+    "specHash": "43f79d28d6241fa410bbd79dcba1d4531b1f833b2ab4f082c8fd3869228fc733",
     "tags": [
       "marcacoes",
     ],

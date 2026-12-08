@@ -33,6 +33,10 @@ export interface TestTokenClaims {
 export interface TestTokenOptions {
   /** Relative expiry (`'5m'`, `'-1m'` for already expired). No value: never expires. */
   expiresIn?: string;
+  /** Token kind (default `api`); `session` is what the Admin UI login issues. */
+  kind?: 'session' | 'api';
+  /** User kind (default `human`). */
+  userKind?: 'human' | 'service';
 }
 
 export interface Harness {
@@ -85,7 +89,7 @@ export async function mintToken(
     else if (opts.createTenant !== false) tenantId = (await services.repos.tenants.create({ slug: tenant, name: tenant })).id;
   }
   const { auth } = services.repos;
-  const profile = { tenantId, roles, groups, attributes: attributes as JsonObject, displayName: name ?? null, locale };
+  const profile = { tenantId, roles, groups, attributes: attributes as JsonObject, displayName: name ?? null, locale, ...(opts.userKind ? { kind: opts.userKind } : {}) };
   let user: User | undefined;
   for (let i = 1; !user; i++) {
     const username = i === 1 ? sub : `${sub}~${i}`;
@@ -94,7 +98,7 @@ export async function mintToken(
     else if (sameProfile(existing, profile)) user = existing;
   }
   const t = generateApiToken();
-  await auth.createToken(user.id, { name: client_id ?? azp, tokenHash: t.hash, prefix: t.prefix, expiresAt: expiresAt(opts.expiresIn) });
+  await auth.createToken(user.id, { name: client_id ?? azp, tokenHash: t.hash, prefix: t.prefix, expiresAt: expiresAt(opts.expiresIn), ...(opts.kind ? { kind: opts.kind } : {}) });
   return t.token;
 }
 
