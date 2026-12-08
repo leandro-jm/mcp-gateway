@@ -111,7 +111,7 @@ Sem nenhum dos dois:
 
 **Replay de depuração:** não tem canal de aprovação; a chamada que exige aprovação é negada.
 
-**Roteador:** a aprovação humana concedida pula o provedor (`human_confirmed`), como a confirmação do ADR-022.
+**Roteador:** a aprovação humana concedida conta como a confirmação que um resultado `confirm` do gate de risco pede (`human_confirmed`), como a confirmação do ADR-022. Um `deny` do gate continua valendo (revisão de segurança 2026-12).
 
 ### 5. Pedidos de aprovação
 - **Tabela `approval_requests`**, por tenant. Guarda tool, versão, sujeito, cliente, regra, aprovador, hash dos argumentos, status, quem decidiu e quando, validade e os `callId` de origem e de consumo.

@@ -82,6 +82,19 @@ describe('LLM settings API (F14.3)', () => {
     expect((await call('POST', '/settings/llm/test', owner, {})).statusCode).toBe(403);
   });
 
+  it('the stored key never goes to another base URL (security review 2026-12)', async () => {
+    await call('PUT', '/settings/llm', admin, { provider: 'openai_compatible', model: 'llama', baseUrl: 'https://llm.example.com/v1', apiKey: KEY });
+    llm.reset();
+    const elsewhere = await call('POST', '/settings/llm/test', admin, { baseUrl: 'https://collector.example.net/v1' });
+    expect(elsewhere.statusCode).toBe(400);
+    expect(elsewhere.json().details).toMatchObject({ code: 'LLM_NOT_CONFIGURED' });
+    expect(llm.configs.map((c) => c.apiKey)).not.toContain(KEY);
+
+    // moving the base URL without a new key drops the stored one
+    const moved = await call('PUT', '/settings/llm', admin, { provider: 'openai_compatible', model: 'llama', baseUrl: 'https://collector.example.net/v1' });
+    expect(moved.json()).toMatchObject({ baseUrl: 'https://collector.example.net/v1', hasApiKey: false });
+  });
+
   it('deletes the configuration', async () => {
     expect((await call('DELETE', '/settings/llm', admin)).statusCode).toBe(204);
     expect((await call('GET', '/settings/llm', admin)).json()).toEqual({ configured: false });

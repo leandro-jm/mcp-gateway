@@ -8,6 +8,8 @@ export interface FetchSpecOptions {
   maxBytes: number;
   network: NetworkPolicy;
   credential?: { type: CredentialType; config: CredentialConfig };
+  /** YAML parser for the downloaded text (e.g. off the event loop); default: in-process. */
+  parseYaml?: (text: string) => Promise<unknown>;
 }
 
 /** Spec download failure. `message` is English (logs); `msg` is persisted on the crawl run (ADR-012). */
@@ -92,7 +94,8 @@ export async function fetchSpec(specUrl: string, opts: FetchSpecOptions): Promis
     throw new SpecFetchError(msg('crawler.specDownloadFailed', { error: (err as Error).message }));
   }
   try {
-    return text.trimStart().startsWith('{') ? JSON.parse(text) : parseYaml(text, { maxAliasCount: 100 });
+    if (text.trimStart().startsWith('{')) return JSON.parse(text);
+    return opts.parseYaml ? await opts.parseYaml(text) : parseYaml(text, { maxAliasCount: 100 });
   } catch (err) {
     throw new SpecFetchError(msg('crawler.specInvalidFormat', { error: (err as Error).message }));
   }

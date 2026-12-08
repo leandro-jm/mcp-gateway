@@ -60,4 +60,9 @@ describe('tool diff', () => {
     const b = { ...base, outputSchema: { type: 'object', properties: { x: { type: ['null', 'string'] } } } };
     expect(diffTools(a, b).breaking).toBe(false);
   });
+
+  it('a renamed tool is breaking: policies match the name; a new description is not', () => {
+    expect(diffTools(base, { ...base, name: 'publico_' + base.name }).breaking).toBe(true);
+    expect(diffTools(base, { ...base, description: 'Nova descrição' }).breaking).toBe(false);
+  });
 });

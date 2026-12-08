@@ -1,4 +1,5 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { canonicalJson } from '@mcp-gateway/call-analytics';
 import type { Locale } from '@mcp-gateway/i18n';
 import { msg, translate } from '@mcp-gateway/i18n/server';
 import { MCP_APPS_EXTENSION, META_KEYS, resourceFor, type ToolViews, type ViewPayload, type ViewResource } from '@mcp-ui-kit/view-spec';
@@ -85,76 +86,71 @@ export function fieldErrors(details: unknown, locale: Locale): Record<string, st
 
 const TOKEN_TTL_MS = 10 * 60_000;
 
-/** Single-use claims shared by every replica (ADR-031 hardening of ADR-022). */
-export interface NonceStore {
-  /** True only for the first claim of `key` while it lives. */
-  claim(key: string, ttlMs: number): Promise<boolean>;
-}
-
-/** Per-process store: only safe with a single replica (tests, replay). */
-export class MemoryNonceStore implements NonceStore {
-  private readonly used = new Map<string, number>();
-
-  async claim(key: string, ttlMs: number): Promise<boolean> {
-    const now = Date.now();
-    if (this.used.size >= 1000) for (const [k, exp] of this.used) if (exp < now) this.used.delete(k);
-    const exp = this.used.get(key);
-    if (exp !== undefined && exp >= now) return false;
-    this.used.set(key, now + ttlMs);
-    return true;
-  }
-}
-
-/** Redis `SET NX PX`: a nonce used on one replica is used on all of them. */
-export class RedisNonceStore implements NonceStore {
-  constructor(private readonly redis: { set(key: string, value: string, px: 'PX', ttl: number, nx: 'NX'): Promise<'OK' | null> }) {}
-
-  async claim(key: string, ttlMs: number): Promise<boolean> {
-    return (await this.redis.set(`ui-confirm:nonce:${key}`, '1', 'PX', Math.max(1, Math.ceil(ttlMs)), 'NX')) === 'OK';
-  }
+/**
+ * Fingerprint of the arguments a confirmation covers: every argument except the plan view's own
+ * `fields`, which the human fills in on confirmation (`{ ...args, ...fields }`).
+ */
+export function confirmBinding(views: ToolViews, args: unknown): string {
+  const fields = views.input?.kind === 'plan' ? Object.keys(views.input.fields?.properties ?? {}) : [];
+  const bound = args && typeof args === 'object' && !Array.isArray(args)
+    ? Object.fromEntries(Object.entries(args as Record<string, unknown>).filter(([k]) => !fields.includes(k)))
+    : args;
+  return createHash('sha256').update(canonicalJson(bound)).digest('base64url');
 }
 
 /**
- * One-time confirmation tokens for destructive calls (ADR-022, hardened by ADR-031). The token is
- * an HMAC (tenant key, domain-separated) over tenant, subject, tool, the keyed hash of the
- * arguments and expiry; it only travels in result/request `_meta`, so the model never sees it.
- * Confirming one set of arguments never authorizes another, and each nonce is claimed once
- * across replicas.
+ * One-time confirmation tokens for destructive calls (ADR-022). The token is an HMAC (tenant key,
+ * domain-separated) over tenant, subject, client, tool, arguments (`confirmBinding`) and expiry;
+ * it only travels in result/request `_meta`, so the model never sees it. Used nonces are claimed
+ * in a store shared by every replica (`claimNonce`, Redis `SET NX` in production); without one
+ * they are kept in this process's memory until they expire.
  */
 export class ConfirmTokens {
+  private readonly used = new Map<string, number>();
+
   constructor(
     private readonly keyOf: (tenantId: string) => Promise<Buffer>,
-    private readonly nonces: NonceStore = new MemoryNonceStore(),
+    /** Claims a nonce once until `expiresAt` (epoch ms); false if it was already claimed. */
+    private readonly claimNonce?: (tenantId: string, nonce: string, expiresAt: number) => Promise<boolean>,
   ) {}
 
   private async sign(tenantId: string, body: string): Promise<string> {
     const key = await this.keyOf(tenantId);
-    return createHmac('sha256', key).update(`ui-confirm:v2:${body}`).digest('base64url');
+    return createHmac('sha256', key).update(`ui-confirm:v1:${body}`).digest('base64url');
   }
 
-  async issue(ctx: CallContext, tool: string, argsHash: string): Promise<string> {
-    const body = Buffer.from(
-      JSON.stringify({ t: ctx.tenantId, s: ctx.principal.sub, n: tool, h: argsHash, e: Date.now() + TOKEN_TTL_MS, r: randomBytes(9).toString('base64url') }),
-    ).toString('base64url');
+  async issue(ctx: CallContext, tool: string, binding: string): Promise<string> {
+    const claims = { t: ctx.tenantId, s: ctx.principal.sub, c: ctx.principal.clientId ?? null, n: tool, a: binding, e: Date.now() + TOKEN_TTL_MS, r: randomBytes(9).toString('base64url') };
+    const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
     return `${body}.${await this.sign(ctx.tenantId, body)}`;
   }
 
-  /** True once per valid token: right tenant, subject, tool and arguments, not expired, not used before. */
-  async consume(ctx: CallContext, tool: string, argsHash: string, token: string): Promise<boolean> {
+  /** True once per valid token: right tenant, subject, client, tool and arguments, not expired, not used before. */
+  async consume(ctx: CallContext, tool: string, binding: string, token: string): Promise<boolean> {
     const [body, sig] = token.split('.');
     if (!body || !sig) return false;
     const expected = Buffer.from(await this.sign(ctx.tenantId, body));
     const got = Buffer.from(sig);
     if (expected.length !== got.length || !timingSafeEqual(expected, got)) return false;
-    let claims: { t?: string; s?: string; n?: string; h?: string; e?: number; r?: string };
+    let claims: { t?: string; s?: string; c?: string | null; n?: string; a?: string; e?: number; r?: string };
     try {
       claims = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
     } catch {
       return false;
     }
     const now = Date.now();
-    if (claims.t !== ctx.tenantId || claims.s !== ctx.principal.sub || claims.n !== tool || claims.h !== argsHash) return false;
-    if (typeof claims.e !== 'number' || claims.e < now || !claims.r) return false;
-    return this.nonces.claim(`${ctx.tenantId}:${claims.r}`, claims.e - now);
+    const sameCaller = claims.t === ctx.tenantId && claims.s === ctx.principal.sub && claims.c === (ctx.principal.clientId ?? null);
+    if (!sameCaller || claims.n !== tool || claims.a !== binding || typeof claims.e !== 'number' || claims.e < now) return false;
+    if (!claims.r) return false;
+    if (this.claimNonce) return this.claimNonce(ctx.tenantId, claims.r, claims.e);
+    this.sweep(now);
+    if (this.used.has(claims.r)) return false;
+    this.used.set(claims.r, claims.e);
+    return true;
+  }
+
+  private sweep(now: number): void {
+    if (this.used.size < 1000) return;
+    for (const [k, exp] of this.used) if (exp < now) this.used.delete(k);
   }
 }

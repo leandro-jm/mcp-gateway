@@ -94,6 +94,21 @@ describe('tool registration by the crawler', () => {
     );
   });
 
+  it('a renamed operation goes back to review: policies and composites match the name (security review 2026-12)', async () => {
+    const t = await tool('rh_escalas_list');
+    await h.services.repos.tools.setState(tenantId, t.id, t.state, 'enabled');
+    const spec = rhOpenApiSpec('http://up.local') as Spec;
+    spec.paths['/colaboradores'].get.parameters.push({ name: 'cargo', in: 'query', schema: { type: 'string' } });
+    spec.paths['/colaboradores'].get.summary = 'Lista colaboradores ativos';
+    spec.components.schemas.NovaMarcacao.required.push('origem');
+    spec.paths['/escalas'].get['x-mcp-name'] = 'publico_escalas';
+    await crawl(spec);
+    const after = (await h.services.repos.tools.get(tenantId, t.id))!;
+    expect(after.name).toBe('publico_escalas');
+    expect(after.state).toBe('disabled');
+    expect((await drift(t.id))[0]).toMatchObject({ kind: 'breaking' });
+  });
+
   it('scenario 4 — removed operation becomes removed; if it comes back, it returns disabled', async () => {
     const spec = rhOpenApiSpec('http://up.local') as Spec;
     spec.paths['/colaboradores'].get.parameters.push({ name: 'cargo', in: 'query', schema: { type: 'string' } });

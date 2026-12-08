@@ -1,7 +1,7 @@
 import { annotationsFromEffect, effectFromAnnotations, type BodyMapping, type EffectSource, type OperationRef, type ParamMapping, type ToolAnnotations, type ToolEffect } from '@mcp-gateway/core';
 import { effectFor } from './effect';
 import { msg, translate, type ServerMessage } from '@mcp-gateway/i18n/server';
-import { annotationsFor, snake } from './generate';
+import { annotationsFor, RESERVED_HEADERS, snake } from './generate';
 import { inferSchema } from './infer';
 import type { JsonSchema } from './normalize';
 
@@ -46,12 +46,6 @@ export class ManualToolError extends Error {
     this.name = 'ManualToolError';
   }
 }
-
-/**
- * Headers the agent must never control: credentials (applied by the gateway), hop-by-hop and
- * framing headers, and the ones upstreams trust for the caller's identity or address.
- */
-export const RESERVED_HEADERS = /^(authorization|proxy-authorization|cookie|host|content-length|transfer-encoding|connection|te|upgrade|forwarded|x-forwarded-.*|x-real-ip|x-client-ip)$/i;
 
 /** Builds the input schema and mapping of a manual tool (endpoint without OpenAPI, F7b.1). */
 export function buildManualTool(spec: ManualToolSpec): ManualToolBuild {

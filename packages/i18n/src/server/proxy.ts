@@ -28,6 +28,7 @@ export const proxy = defineMessages('proxy', {
     'proxy.upstreamServerError': 'upstream service error (HTTP {status})',
     // validation
     'proxy.invalidInputSchema': 'the tool input schema is invalid: {error}',
+    'proxy.unsafeInputSchemaPattern': 'the tool input schema has an unsafe or too long regular expression in pattern: {pattern}',
     'proxy.invalidArgs': 'invalid arguments for the tool',
     // request builder
     'proxy.emptyPathParam': 'empty path parameter',
@@ -91,6 +92,7 @@ export const proxy = defineMessages('proxy', {
     'proxy.upstreamResponded': 'o upstream respondeu HTTP {status}',
     'proxy.upstreamServerError': 'erro no serviço upstream (HTTP {status})',
     'proxy.invalidInputSchema': 'input schema da tool é inválido: {error}',
+    'proxy.unsafeInputSchemaPattern': 'input schema da tool tem uma expressão regular insegura ou longa demais em pattern: {pattern}',
     'proxy.invalidArgs': 'argumentos inválidos para a tool',
     'proxy.emptyPathParam': 'parâmetro de path vazio',
     'proxy.invalidPathParam': 'valor inválido para parâmetro de path',
@@ -150,6 +152,7 @@ export const proxy = defineMessages('proxy', {
     'proxy.upstreamResponded': 'el upstream respondió HTTP {status}',
     'proxy.upstreamServerError': 'error en el servicio upstream (HTTP {status})',
     'proxy.invalidInputSchema': 'el input schema de la tool no es válido: {error}',
+    'proxy.unsafeInputSchemaPattern': 'el input schema de la tool tiene una expresión regular insegura o demasiado larga en pattern: {pattern}',
     'proxy.invalidArgs': 'argumentos inválidos para la tool',
     'proxy.emptyPathParam': 'parámetro de ruta vacío',
     'proxy.invalidPathParam': 'valor inválido para el parámetro de ruta',

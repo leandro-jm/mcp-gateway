@@ -75,7 +75,11 @@ const VERBS = new Set([
   'put',
 ]);
 
-const AUTH_HEADERS = new Set(['authorization', 'proxy-authorization', 'cookie']);
+/**
+ * Headers the agent must never control: credentials (applied by the gateway), hop-by-hop and
+ * framing headers, and the ones upstreams trust for the caller's identity or address.
+ */
+export const RESERVED_HEADERS = /^(authorization|proxy-authorization|cookie|host|content-length|transfer-encoding|connection|te|upgrade|forwarded|x-forwarded-.*|x-real-ip|x-client-ip)$/i;
 
 // ---------------------------------------------------------------- utilities
 
@@ -116,10 +120,25 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
+const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>' };
+
+/**
+ * Decodes the common entities (repeatedly, so `&amp;lt;` is decoded too) and only then strips
+ * HTML tags: stripping first would let `&lt;IMPORTANT&gt;…` come back as a literal tag that
+ * agents read as an instruction.
+ */
+function stripTags(input: string): string {
+  let text = input;
+  for (let prev = ''; prev !== text; ) {
+    prev = text;
+    text = text.replace(/&(nbsp|amp|lt|gt);/g, (_, name: string) => ENTITIES[name]!);
+  }
+  return text.replace(/<[^>]+>/g, '');
+}
+
 /** Strips simple markdown/HTML and normalizes whitespace. */
 export function cleanText(input: string): string {
-  return input
-    .replace(/<[^>]+>/g, '')
+  return stripTags(input)
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/```[\s\S]*?```/g, ' ')
@@ -128,10 +147,6 @@ export function cleanText(input: string): string {
     .replace(/(\*|_)(\S(?:.*?\S)?)\1/g, '$2')
     .replace(/^\s{0,3}#{1,6}\s+/gm, '')
     .replace(/^\s*[-*+]\s+/gm, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -190,8 +205,19 @@ interface SchemaCtx {
 
 const isObj = (v: unknown): v is JsonSchema => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/**
+ * Schema texts reach agents as they are: tags (also encoded ones) are stripped like in tool
+ * descriptions. Markdown is kept, since its cleanup would mangle identifiers such as `a_b_c`.
+ */
+function withoutTags(s: JsonSchema): JsonSchema {
+  const out = { ...s };
+  if (typeof out.description === 'string') out.description = stripTags(out.description);
+  if (typeof out.title === 'string') out.title = stripTags(out.title);
+  return out;
+}
+
 function typeLabel(s: JsonSchema): string {
-  if (typeof s.title === 'string') return s.title;
+  if (typeof s.title === 'string') return stripTags(s.title);
   if (Array.isArray(s.enum)) return s.enum.map(String).join('/');
   if (typeof s.type === 'string') return s.type;
   if (Array.isArray(s.type)) return s.type.join('|');
@@ -236,7 +262,7 @@ function schemaDepth(s: JsonSchema, depth = 0): number {
  * they are persisted data read by LLMs.
  */
 export function simplifySchema(input: JsonSchema, ctx: SchemaCtx, depth = 1, dropReadOnly = false): JsonSchema {
-  let s = mergeAllOf(input);
+  let s = withoutTags(mergeAllOf(input));
   if (typeof s.$ref === 'string') {
     return { type: 'object', description: 'Recursive structure (details omitted)' };
   }
@@ -302,7 +328,7 @@ interface InputBuild {
 }
 
 function authParamNames(spec: NormalizedSpec): { headers: Set<string>; query: Set<string> } {
-  const headers = new Set(AUTH_HEADERS);
+  const headers = new Set<string>();
   const query = new Set<string>();
   for (const s of Object.values(spec.securitySchemes)) {
     if (s.type === 'apiKey' && s.name) (s.in === 'query' ? query : headers).add(s.name.toLowerCase());
@@ -321,7 +347,7 @@ function buildInput(spec: NormalizedSpec, op: NormalizedOperation, ctx: SchemaCt
   );
   for (const p of ordered) {
     if (p.in === 'cookie') continue;
-    if (p.in === 'header' && auth.headers.has(p.name.toLowerCase())) continue;
+    if (p.in === 'header' && (RESERVED_HEADERS.test(p.name) || auth.headers.has(p.name.toLowerCase()))) continue;
     if (p.in === 'query' && auth.query.has(p.name.toLowerCase())) continue;
     let field = fieldName(p.name, p.in);
     if (field in properties) field = `${field}_${p.in}`;

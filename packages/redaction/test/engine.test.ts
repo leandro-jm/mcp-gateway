@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applicableRules, matchesSelector, redact, redactText, relaxOutputSchema, TOKEN_RE, type PiiRule } from '../src';
+import { applicableRules, findValueMatches, matchesSelector, redact, redactText, relaxOutputSchema, TOKEN_RE, type PiiRule } from '../src';
 
 const key = Buffer.alloc(32, 9);
 const colab = {
@@ -38,9 +38,86 @@ describe('redaction with the default policy', () => {
     expect(colab.cpf).toBe('529.982.247-25');
   });
 
+  it('LGPD sensitive data and health conditions are dropped; glued and numbered names are covered', () => {
+    const r = redact(
+      { id: 1, raca: 'parda', religiao: { nome: 'x' }, doenca: 'diabetes', SALARIOBASE: 15000, CPFTitular: '529.982.247-25', email1: 'nao-parece-email', passaporte: 'FX123456' },
+      { direction: 'response', rules: [], key },
+    );
+    expect(r.value).toEqual({ id: 1, CPFTitular: '***.982.247-**', email1: 'n***@***', passaporte: '***' });
+  });
+
+  it('a card number stored as a JSON number is detected; timestamps and plain ids are not', () => {
+    const r = redact({ card: 4111111111111111, amex: 378282246310005, ts: 1733097600000, tsMicro: 1733097600000000, pedido: 4111111111111112 }, { direction: 'response', rules: [], key });
+    expect(r.value).toEqual({ card: '**** **** **** 1111', amex: '**** **** **** 0005', ts: 1733097600000, tsMicro: 1733097600000000, pedido: 4111111111111112 });
+  });
+
   it('a CPF stored as a number is also detected', () => {
     const r = redact({ documento: 52998224725, outro: 12345678901 }, { direction: 'response', rules: [], key });
     expect(r.value).toEqual({ documento: '***.982.247-**', outro: 12345678901 });
+  });
+});
+
+describe('PII in object keys', () => {
+  const indexed = {
+    porDocumento: { '52998224725': { nome: 'Ana', salario: 5000 }, '111.444.777-35': { nome: 'Bia' } },
+    porContato: { 'ana.silva@empresa.com.br': 1, 'bia@empresa.com.br': 2, '(11) 98765-4321': 3 },
+    // a PII name covers the values inside it; the keys are redacted as well
+    byCpf: { '52998224725': 'x' },
+  };
+
+  it('keys that are PII values are redacted like values', () => {
+    const r = redact(indexed, { direction: 'response', rules: [], key });
+    expect(findValueMatches(JSON.stringify(r.value))).toEqual([]);
+    expect(JSON.stringify(r.value)).not.toMatch(/52998224725|111\.444\.777-35|ana\.silva|bia@|98765/);
+    expect(r.value.porDocumento).toEqual({ '***.982.247-**': { nome: 'Ana' }, '***.444.777-**': { nome: 'Bia' } });
+    expect(Object.keys(r.value.porContato)).toEqual(['a***@e***.br', 'b***@e***.br', '(**) *****-4321']);
+    expect(Object.keys(r.value.byCpf)).toEqual(['***.982.247-**']);
+    expect(r.byDetector).toMatchObject({ cpf: 4, email: 2, telefone: 1 });
+  });
+
+  it('masked keys that collide keep every entry, deterministically', () => {
+    const v = { '52998224725': 'a', '529.982.247-25': 'b' };
+    const a = redact(v, { direction: 'response', rules: [], key }).value as Record<string, string>;
+    expect(Object.values(a)).toEqual(['a', 'b']);
+    expect(Object.keys(a)).toEqual(['***.982.247-**', '***.982.247-**#2']);
+    expect(redact(v, { direction: 'response', rules: [], key }).value).toEqual(a);
+  });
+
+  it('a dropped key keeps its entry under a placeholder; tokenized keys go to the vault', () => {
+    const drop: PiiRule = { scope: 'global', detector: 'email', strategy: 'drop', direction: 'both' };
+    expect(redact({ 'a@b.com': 1, 'c@d.com': 2 }, { direction: 'response', rules: [drop], key }).value).toEqual({ '[removed]': 1, '[removed]#2': 2 });
+    const tok: PiiRule = { scope: 'global', detector: 'cpf', strategy: 'tokenize', direction: 'both' };
+    const r = redact({ indice: { '52998224725': 1 } }, { direction: 'response', rules: [tok], key });
+    expect(Object.keys(r.value.indice)[0]).toMatch(TOKEN_RE);
+    expect(r.tokens).toEqual([{ token: Object.keys(r.value.indice)[0], detector: 'cpf', value: '52998224725' }]);
+  });
+});
+
+describe('JSON carried as a string', () => {
+  const opts = { direction: 'response' as const, rules: [], key };
+
+  it('a JSON body served as text gets the field-name rules', () => {
+    const body = JSON.stringify({ nome: 'Ana', salario: 15000, diagnostico: 'F32', cpf: '529.982.247-25' });
+    const out = redactText(body, opts).value;
+    expect(JSON.parse(out)).toEqual({ nome: 'Ana', cpf: '***.982.247-**' });
+    expect(redact([body], opts).value).toEqual([out]);
+  });
+
+  it('a JSON document nested in a string field is redacted and re-serialized', () => {
+    const r = redact({ extra: JSON.stringify({ salario: 15000, lista: [{ email1: 'x' }] }), ok: '{"a": 1}' }, opts);
+    expect(r.value).toEqual({ extra: JSON.stringify({ lista: [{ email1: 'x***@***' }] }), ok: '{"a": 1}' });
+    // a string-encoded document inside another one
+    const twice = redact({ extra: JSON.stringify({ inner: JSON.stringify({ salario: 1 }) }) }, opts).value;
+    expect(twice).toEqual({ extra: JSON.stringify({ inner: '{}' }) });
+  });
+
+  it('what is not JSON or is too deep falls back to value detectors without throwing', () => {
+    expect(redactText('{nao e json 529.982.247-25}', opts).value).toBe('{nao e json ***.982.247-**}');
+    const deep = `${'['.repeat(200_000)}${']'.repeat(200_000)}`;
+    expect(redactText(deep, opts).value).toBe(deep);
+    let nested = JSON.stringify({ salario: 1, cpf: '529.982.247-25' });
+    for (let i = 0; i < 10; i++) nested = JSON.stringify({ n: nested });
+    expect(redactText(nested, opts).value).not.toMatch(/529\.982\.247-25/);
   });
 });
 

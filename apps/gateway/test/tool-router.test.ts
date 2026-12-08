@@ -217,12 +217,13 @@ describe('gate (F19.4)', () => {
     expect(await router.gate(ctx(g({ onConfirmWithoutUi: 'allow' })), del, {})).toMatchObject({ outcome: 'confirm', effective: 'allow' });
   });
 
-  it('skips the provider after a human confirmation', async () => {
+  it('a human confirmation answers a confirm outcome, never a deny', async () => {
     const { router, fake } = setup();
-    fake.forbid();
-    const r = await router.gate(ctx(g(), { ui: { confirmed: true } }), del, {});
-    expect(r).toMatchObject({ effective: 'allow', decision: { reason: 'human_confirmed' } });
-    expect(fake.requests).toHaveLength(0);
+    fake.answer({ risky: { type: 'predicate', probability: 0.6 } }, { risky: { type: 'predicate', probability: 0.95 } });
+    const confirmed = ctx(g(), { ui: { confirmed: true } });
+    expect(await router.gate(confirmed, del, {})).toMatchObject({ outcome: 'confirm', effective: 'allow', decision: { reason: 'human_confirmed' } });
+    expect(await router.gate(confirmed, del, {})).toMatchObject({ outcome: 'deny', effective: 'deny', message: 'router.gateDenied' });
+    expect(fake.requests).toHaveLength(2);
   });
 
   it('applies onError on failures and unusable answers', async () => {

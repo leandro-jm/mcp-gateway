@@ -44,7 +44,7 @@ Copie [`docker/prod.env.example`](../docker/prod.env.example) para `.env` (ou ca
 | `SETUP_TOKEN` | recomendada no primeiro deploy | Habilita a tela de setup inicial da Admin UI (primeiro admin e primeiro tenant, ADR-024). `openssl rand -hex 16`. Vazio desliga o setup. Remova depois do setup. |
 | `AUTH_SESSION_TTL_HOURS` | não | Validade da sessão da Admin UI. Padrão 12. |
 | `AUTH_LOGIN_RATE_LIMIT` | não | Tentativas de login por usuário + IP a cada 5 min. Padrão 10. |
-| `NETWORK_ALLOW_PRIVATE` | não | **Mantenha `false`** (SSRF, ADR-003). Use `true` só se os upstreams estiverem em rede privada; nesse caso, configure também a allowlist do tenant (`settings.network.allowedHosts`). |
+| `NETWORK_ALLOW_PRIVATE` | não | **Mantenha `false`** (SSRF, ADR-003). Use `true` só se os upstreams estiverem em rede privada; nesse caso, configure também a allowlist do tenant (`settings.network.allowedHosts`). O documento CIMD do OAuth nunca usa a rede privada, com qualquer valor. |
 | `METRICS_TOKEN` | recomendada | Protege `/metrics` com Bearer. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | não | Traces OpenTelemetry (ex.: `http://otel-collector:4318`). |
 | `EMBEDDINGS_URL`, `EMBEDDINGS_API_KEY` | não | Busca híbrida no Omni (API compatível com `POST /embeddings`). |

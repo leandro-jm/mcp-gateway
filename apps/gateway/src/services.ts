@@ -57,7 +57,6 @@ import { CircuitBreaker, RateLimiter } from './proxy/guards';
 import { ArtifactService } from './proxy/artifacts';
 import { DebugCaptureService } from './proxy/debug-capture';
 import { PiiService } from './proxy/pii';
-import { RedisNonceStore } from './proxy/ui';
 import { ApprovalService } from './approvals/service';
 import { RestAdapter } from './proxy/rest-adapter';
 import { ArgValidator } from './proxy/validation';
@@ -267,7 +266,8 @@ export function createServices(
   const embeddings =
     overrides.embeddings ??
     (config.EMBEDDINGS_URL ? new HttpEmbeddingProvider(config.EMBEDDINGS_URL, config.EMBEDDINGS_MODEL, config.EMBEDDINGS_API_KEY) : undefined);
-  const search = new ToolSearch(repos.tools, logger, embeddings);
+  // the query goes to an external API: value detectors and the tenant's global/source rules first
+  const search = new ToolSearch(repos.tools, logger, embeddings, async (tenantId, text) => pii.redactText({ tenantId, snapshot: await registry.get(tenantId) }, text));
   const decisions = overrides.decisions ?? createDecisionProvider;
   const router = config.TOOL_ROUTER_ENABLED
     ? new ToolRouter({
@@ -300,7 +300,9 @@ export function createServices(
     allowPrivateNetworks: config.NETWORK_ALLOW_PRIVATE,
     ...(router ? { router } : {}),
     approvals,
-    nonces: new RedisNonceStore(redis),
+    // single use across replicas (ADR-022): the nonce is claimed until the token expires
+    claimConfirmNonce: async (tenantId, nonce, expiresAt) =>
+      (await redis.set(`ui-confirm:${tenantId}:${nonce}`, '1', 'PX', Math.max(1, expiresAt - Date.now()), 'NX')) === 'OK',
   });
   return {
     config,
@@ -329,8 +331,9 @@ export function createServices(
     callEvents,
     analytics: new PgAnalyticsStore(dbHandle.db),
     debug,
-    clientMetadataFetcher:
-      overrides.clientMetadataFetcher ?? httpClientMetadataFetcher({ allowPrivate: config.NETWORK_ALLOW_PRIVATE, allowedHosts: [] }),
+    // CIMD documents are public by definition and anyone picks the `client_id` URL: never the
+    // private network, whatever NETWORK_ALLOW_PRIVATE allows for upstreams (ADR-003 T17)
+    clientMetadataFetcher: overrides.clientMetadataFetcher ?? httpClientMetadataFetcher({ allowPrivate: false, allowedHosts: [] }),
     async start() {
       await registry.start();
       await artifacts.init();

@@ -68,8 +68,17 @@ Os itens acima foram corrigidos, e a suíte `security/` cobre os PoCs.
 ## Adendo (F20, ADR-030)
 O OAuth para clientes MCP e o login federado acrescentam o ator "cliente OAuth ou site malicioso" e as ameaças T14 a T19. T14 a T18 são cobertas por `security/oauth` (F20.10). A T19 (login federado) entra com `security/oauth-sso` na F20.14.
 
+## Adendo (revisão de segurança 2026-12)
+A revisão de 2026-12 ([docs/security/review-2026-12.md](../security/review-2026-12.md)) confirmou 32 achados (7 altos, 17 médios, 8 baixos, nenhum crítico) e corrigiu 31. O pendente é o XSS no tooltip da view de mapa, que fica no `@mcp-ui-kit`. Ajustes neste modelo:
+- **T1:** a Admin API valida na escrita as URLs de source e spec. Webhooks e `tokenUrl` de credenciais são validados só na chamada, que é onde o bloqueio vale. O CIMD nunca usa rede privada, com qualquer valor de `NETWORK_ALLOW_PRIVATE`.
+- **T7:** a confirmação do plano amarra cliente e argumentos e é de uso único em todas as réplicas. Como o token passa pelo cliente, ela não anula um `deny` do gate de risco. Dry-run e Playground de owner exigem que as tools dos steps sejam do time e julgam escrita pelas annotations atuais delas.
+- **T8:** cada step de composta é redigido e projetado com as regras da própria tool antes da saída. Erros de JSONata não carregam valores. Texto de busca é redigido antes do provedor de embeddings.
+- **T9/T11/T12:** YAML importado pela Admin API é lido num worker thread com timeout. Regex de `pattern` em schemas e de expressões JSONata passam por `isSafeRegex`. O glob casa sem regex.
+- **T10:** renomear uma tool pela spec é mudança breaking.
+- **T18:** os tokens OAuth são opacos e valem em todas as superfícies do gateway (ADR-030). A audiência é o próprio gateway, não um caminho específico.
+
 ## Adendo (F21, ADR-031)
-O efeito das tools (`read`, `write`, `external`, `destructive`, `financial`) passa a ser classificado pelo servidor, e a exigência de allow explícito da T7 vale para todo efeito de alto risco, não só para `destructiveHint`. A regra `require_approval` acrescenta aprovação humana fora do cliente e as ameaças T20 a T22, cobertas por `security/approvals`.
+O efeito das tools (`read`, `write`, `external`, `destructive`, `financial`) passa a ser classificado pelo servidor, e a exigência de allow explícito da T7 vale para todo efeito de alto risco, não só para `destructiveHint`. A regra `require_approval` acrescenta aprovação humana fora do cliente e as ameaças T20 a T22, cobertas por `security/approvals`. Ela vem depois da revisão de 2026-12: a escrita no Dry-run e no Playground passa a ser julgada pelo efeito atual dos steps, e uma aprovação humana, como a confirmação do plano, só transforma um `confirm` do gate de risco em allow, sem anular um `deny`.
 
 ## Consequências
 A suíte `pnpm test:security` (`apps/gateway/test/security`) roda na CI. Qualquer nova saída de rede deve usar `outboundFetch`.

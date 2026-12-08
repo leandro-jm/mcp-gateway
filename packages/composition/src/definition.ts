@@ -1,3 +1,4 @@
+import { isSafeRegex, MAX_PATTERN_LENGTH } from '@mcp-gateway/core';
 import { isMessage } from '@mcp-gateway/i18n';
 import { msg, raw, translate, type ServerMessage } from '@mcp-gateway/i18n/server';
 import jsonata from 'jsonata';
@@ -133,8 +134,42 @@ export const EXPR_LIMITS = { timeout: 1000, stack: 500, sequence: 100_000 } as c
 /** JSONata error codes raised by the guardrails (stack, timeout, sequence length). */
 export const EXPR_LIMIT_CODES = new Set(['D1011', 'D1012', 'D2015']);
 
+/** Code of the error raised when an expression uses a regular expression prone to catastrophic backtracking. */
+export const UNSAFE_REGEX_CODE = 'UNSAFE_REGEX';
+
+export const unsafeRegexMessage = (source: string): ServerMessage => msg('composition.unsafeRegex', { pattern: source, max: MAX_PATTERN_LENGTH });
+
+/**
+ * `RegexEngine` for JSONata: a regex match runs synchronously inside one evaluation step, so
+ * neither the timeout guardrail nor a `setTimeout` can stop a catastrophic backtrack. Patterns
+ * that fail `isSafeRegex` are refused before they run, including those built through `$eval`.
+ */
+function SafeRegExp(pattern: RegExp | string, flags?: string): RegExp {
+  const source = typeof pattern === 'string' ? pattern : pattern.source;
+  if (!isSafeRegex(source)) throw new CompositeError(unsafeRegexMessage(source), undefined, UNSAFE_REGEX_CODE);
+  return new RegExp(pattern, flags);
+}
+export const SafeRegexEngine = SafeRegExp as unknown as RegExpConstructor;
+
 export function compileExpr(expr: string): jsonata.Expression {
-  return jsonata(expr, EXPR_LIMITS);
+  return jsonata(expr, { ...EXPR_LIMITS, RegexEngine: SafeRegexEngine });
+}
+
+/** Sources of the regex literals of a compiled expression that `SafeRegexEngine` would refuse (static check). */
+export function unsafeRegexLiterals(compiled: jsonata.Expression): string[] {
+  const found: string[] = [];
+  const seen = new WeakSet<object>();
+  const walk = (node: unknown): void => {
+    if (node instanceof RegExp) {
+      if (!isSafeRegex(node.source)) found.push(node.source);
+      return;
+    }
+    if (!node || typeof node !== 'object' || seen.has(node)) return;
+    seen.add(node);
+    for (const child of Object.values(node)) walk(child);
+  };
+  walk(compiled.ast());
+  return found;
 }
 
 export function stepExpressions(step: CompositeStep): string[] {

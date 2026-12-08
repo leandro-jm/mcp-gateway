@@ -16,6 +16,19 @@ describe('RestAdapter: credential values are scrubbed from responses', () => {
     server = createServer((req, res) => {
       const url = new URL(req.url!, 'http://x');
       res.setHeader('content-type', 'application/json');
+      if (url.pathname === '/self') return res.end(JSON.stringify({ self: req.url }));
+      if (url.pathname === '/php') {
+        // PHP's json_encode escapes "/" as "\/" by default.
+        return res.end(`{"debug":{"key":${JSON.stringify(url.searchParams.get('api_key')).replaceAll('/', '\\/')}}}`);
+      }
+      if (url.pathname === '/text') {
+        res.setHeader('content-type', 'text/plain');
+        return res.end(`key=${JSON.stringify(url.searchParams.get('api_key')).replaceAll('/', '\\/')}`);
+      }
+      if (url.pathname === '/basic') {
+        const decoded = Buffer.from((req.headers.authorization ?? '').replace(/^Basic /, ''), 'base64').toString();
+        return res.end(JSON.stringify({ error: `invalid credentials ${decoded}`, password: decoded.split(':')[1] }));
+      }
       res.end(
         JSON.stringify({
           items: [{ id: 1 }],
@@ -32,13 +45,13 @@ describe('RestAdapter: credential values are scrubbed from responses', () => {
     await closeAgents();
   });
 
-  const call = (apply: (req: HttpRequestSpec) => void): Promise<unknown> => {
+  const call = (apply: (req: HttpRequestSpec) => void, path = '/items'): Promise<unknown> => {
     const credentials = { apply: async (_t: string, _c: string, req: HttpRequestSpec) => (apply(req), null) } as unknown as CredentialManager;
     const adapter = new RestAdapter(credentials);
     return adapter
       .call({
         tenantId: 't1',
-        tool: { name: 'items_list', operationRef: { method: 'GET', path: '/items', mapping: { params: [] } } },
+        tool: { name: 'items_list', operationRef: { method: 'GET', path, mapping: { params: [] } } },
         source: { baseUrl, credentialId: 'c1', settings: {} },
         args: {},
         maxResponseBytes: 1024 * 1024,
@@ -56,5 +69,32 @@ describe('RestAdapter: credential values are scrubbed from responses', () => {
   it('bearer token echoed back', async () => {
     const body = JSON.stringify(await call((req) => (req.headers.authorization = `Bearer ${KEY}`)));
     expect(body).not.toContain(KEY);
+  });
+
+  it('API key echoed JSON-escaped ("/" as "\\/"), parsed or as text', async () => {
+    const key = `${KEY}/xyz`;
+    const parsed = JSON.stringify(await call((req) => req.url.searchParams.set('api_key', key), '/php'));
+    expect(parsed).not.toContain(KEY);
+    const text = String(await call((req) => req.url.searchParams.set('api_key', key), '/text'));
+    expect(text).not.toContain(KEY);
+    expect(text).toContain('[credential]');
+  });
+
+  it('API key echoed in form encoding ("+" for space, %7E) or lowercase percent-encoding', async () => {
+    const key = `${KEY} ~!'()*`;
+    const body = JSON.stringify(await call((req) => req.url.searchParams.set('api_key', key), '/self'));
+    expect(body).not.toContain(KEY);
+    const lower = await call((req) => {
+      req.url.search = `?api_key=${encodeURIComponent(key).replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase())}`;
+    }, '/self');
+    expect(JSON.stringify(lower)).not.toContain(KEY);
+  });
+
+  it('Basic auth: the decoded user:password and the password are scrubbed', async () => {
+    const password = 'S3cr3t-P4ssw0rd!';
+    const body = JSON.stringify(
+      await call((req) => (req.headers.authorization = `Basic ${Buffer.from(`svc-user:${password}`).toString('base64')}`), '/basic'),
+    );
+    expect(body).not.toContain(password);
   });
 });

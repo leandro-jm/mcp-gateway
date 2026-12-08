@@ -162,6 +162,8 @@ export const viewRoutes: FastifyPluginAsyncZod<{ services: Services }> = async (
       const report = validateTheme(req.body.tokens as ThemeTokens);
       if (report.errors.length) throw new ValidationError(msg('ui.invalidTheme', { issues: issuesText(report.errors) }), { issues: report.errors });
       if (req.body.tileUrl && !TILE_URL.test(req.body.tileUrl)) throw new ValidationError(msg('ui.invalidTileUrl'));
+      // The map view hands the attribution to Leaflet, which renders it as HTML: plain text only.
+      if (req.body.tileAttribution && /[<>&]/.test(req.body.tileAttribution)) throw new ValidationError(msg('ui.invalidTileAttribution'));
       const saved = await tenantThemes.upsert(tenantId, {
         tokens: req.body.tokens as JsonObject,
         tileUrl: req.body.tileUrl ?? null,

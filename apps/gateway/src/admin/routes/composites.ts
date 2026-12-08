@@ -6,6 +6,7 @@ import {
   parseComposite,
   compositeGraph,
   type CompositeDefinition,
+  type StepCall,
   type StepError,
 } from '@mcp-gateway/composition';
 import { applyOverrides, Forbidden, NotFound, readTrafficSettings, UpstreamError, ValidationError } from '@mcp-gateway/core';
@@ -25,7 +26,7 @@ import { compositeChecker } from '../composite-check';
 import { createComposite, parseCompositeSource } from '../composite-create';
 import { renderIssues } from '../dto';
 import { compositeSchema, compositeValidationSchema, compositeWriteSchema, dryRunSchema, errorResponses, uuidParam } from '../schemas';
-import { canManageTool } from './tools';
+import { assertOwnerRunsOwnSteps, canManageTool, compositeWrites } from './tools';
 
 
 /** Step error of a dry-run in `locale` (`msg` when present; `message` is the English fallback). */
@@ -206,8 +207,10 @@ export const compositeRoutes: FastifyPluginAsyncZod<{ services: Services }> = as
       // Steps reach the upstreams for real: owners only dry-run their own composites, never as
       // gateway-admin nor with writes, and the audit keeps their identity.
       const admin = isAdmin(caller);
+      const writes = compositeWrites(compTool, snapshot, def.steps);
       if (!admin) {
         if (!canManageTool(caller, compTool)) throw new Forbidden(msg('admin.compositeNoPermission'));
+        assertOwnerRunsOwnSteps(caller, snapshot, def.steps);
         if (req.body.subject?.roles.includes(ROLE.admin)) throw new Forbidden(msg('admin.playgroundAdminSubject'));
         if (req.body.allowWrites) throw new Forbidden(msg('admin.dryRunWritesAdminOnly'));
       }
@@ -222,7 +225,7 @@ export const compositeRoutes: FastifyPluginAsyncZod<{ services: Services }> = as
             locale: caller.locale,
           }
         : caller;
-      if (compTool.effect !== 'read' && !req.body.allowWrites) {
+      if (writes && !req.body.allowWrites) {
         throw new ValidationError(msg('admin.dryRunRequiresAllowWrites'));
       }
       const byName = new Map(snapshot.tools.map((t) => [t.name, t]));
@@ -233,6 +236,8 @@ export const compositeRoutes: FastifyPluginAsyncZod<{ services: Services }> = as
       try {
         const r = await executeComposite(def, req.body.input, {
           locale,
+          // non-admins see the step values as a real call would show them (each step tool's rules)
+          ...(rawVisible ? {} : { presentStep: (call: StepCall, value: unknown) => executor.presentStep(ctx, byName.get(call.tool)!, value) }),
           callStep: async (call) => {
             const st = byName.get(call.tool);
             if (!st || st.state !== 'enabled') throw new ValidationError(msg('admin.stepToolUnavailable', { tool: call.tool }));

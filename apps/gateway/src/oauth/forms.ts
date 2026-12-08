@@ -1,21 +1,38 @@
+import { ValidationError } from '@mcp-gateway/core';
+import { msg } from '@mcp-gateway/i18n/server';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 const FORM_BODY_LIMIT = 64 * 1024;
+/** No OAuth request or page form comes close; bounds the work an unauthenticated body can cause. */
+const MAX_FORM_PARAMS = 64;
 
 /**
  * `application/x-www-form-urlencoded` bodies (OAuth endpoints and the login/consent forms), only
  * in the OAuth scope. A repeated key becomes an array, which the `oauth` package rejects
- * (RFC 6749 §3.1: parameters must not be included more than once).
+ * (RFC 6749 §3.1: parameters must not be included more than once). More than `MAX_FORM_PARAMS`
+ * parameters is `VALIDATION_ERROR` (400), so the parse stays linear and small before any rate limit.
  */
 export function registerFormParser(app: FastifyInstance): void {
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string', bodyLimit: FORM_BODY_LIMIT }, (_req, body, done) => {
-    const out: Record<string, string | string[]> = {};
-    for (const [key, value] of new URLSearchParams(body as string)) {
-      const prev = out[key];
-      out[key] = prev === undefined ? value : Array.isArray(prev) ? [...prev, value] : [prev, value];
+    try {
+      done(null, parseForm(body as string));
+    } catch (err) {
+      done(err as Error, undefined);
     }
-    done(null, out);
   });
+}
+
+export function parseForm(body: string): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = Object.create(null);
+  let count = 0;
+  for (const [key, value] of new URLSearchParams(body)) {
+    if (++count > MAX_FORM_PARAMS) throw new ValidationError(msg('common.invalidRequest'));
+    const prev = out[key];
+    if (prev === undefined) out[key] = value;
+    else if (Array.isArray(prev)) prev.push(value);
+    else out[key] = [prev, value];
+  }
+  return out;
 }
 
 /** A form field as a bounded string (`''` when absent, repeated or too long). */

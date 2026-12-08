@@ -132,17 +132,32 @@ const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 /** Longest argument value a `regex` constraint will scan. */
 const MAX_REGEX_INPUT = 10_000;
 
-/** Numbers, or numeric strings next to a number (`"5000" gt 1000`); undefined = not comparable. */
+/**
+ * Only plain decimals compare as numbers: `"0x3E8"`, `"1e3"` or `" 999 "` mean 1000/999 to
+ * `Number()` but may mean something else (or nothing) to the upstream.
+ */
+const PLAIN_DECIMAL = /^-?\d+(?:\.\d+)?$/;
+
+/** Numbers, or plain decimal strings next to a number (`"5000" gt 1000`); undefined = not comparable. */
 function numeric(left: unknown, right: unknown): [number, number] | undefined {
-  const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+  const num = (v: unknown) =>
+    typeof v === 'number' ? (Number.isFinite(v) ? v : undefined) : typeof v === 'string' && PLAIN_DECIMAL.test(v) ? Number(v) : undefined;
   if (typeof left === 'string' && typeof right === 'string') return undefined; // two strings compare as strings
   const l = num(left);
   const r = num(right);
   return l === undefined || r === undefined ? undefined : [l, r];
 }
 
-/** `undefined` = the constraint cannot be evaluated (incomparable types, unsafe regex): the caller decides. */
+/**
+ * `undefined` = the constraint cannot be evaluated (missing operand, empty list, incomparable
+ * types, unsafe regex): the caller fails closed (an allow does not apply, a deny does).
+ * A missing argument or claim never compares: `args.x == claims.y` is not satisfied by two
+ * absent values, nor `args.x != claims.y` by one. Only `exists`/`not_exists` test presence.
+ */
 function compare(op: string, left: unknown, right: unknown): boolean | undefined {
+  if (op === 'exists') return left !== undefined && left !== null;
+  if (op === 'not_exists') return left === undefined || left === null;
+  if (left === undefined || right === undefined) return undefined;
   switch (op) {
     case 'eq':
       return eq(left, right);
@@ -150,10 +165,12 @@ function compare(op: string, left: unknown, right: unknown): boolean | undefined
       return !eq(left, right);
     case 'in':
     case 'not_in': {
-      const list = Array.isArray(right) ? right : right === undefined ? [] : [right];
+      const list = Array.isArray(right) ? right : [right];
       const values = Array.isArray(left) ? left : [left];
-      const all = left !== undefined && values.every((v) => list.some((x) => eq(x, v)));
-      return op === 'in' ? all : left !== undefined && !values.some((v) => list.some((x) => eq(x, v)));
+      // an empty filter often means "all" to the upstream: neither a subset nor disjoint
+      if (values.length === 0) return undefined;
+      const member = (v: unknown) => list.some((x) => eq(x, v));
+      return op === 'in' ? values.every(member) : !values.some(member);
     }
     case 'lt': {
       if (typeof left === 'string' && typeof right === 'string') return left < right;
@@ -180,10 +197,6 @@ function compare(op: string, left: unknown, right: unknown): boolean | undefined
       if (left === undefined || left === null) return false;
       if (typeof left !== 'string' || left.length > MAX_REGEX_INPUT || typeof right !== 'string' || !isSafeRegex(right)) return undefined;
       return new RegExp(right).test(left);
-    case 'exists':
-      return left !== undefined && left !== null;
-    case 'not_exists':
-      return left === undefined || left === null;
     default:
       return false;
   }

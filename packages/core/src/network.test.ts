@@ -74,6 +74,21 @@ describe('network policy (SSRF)', () => {
     expect(assertOutboundUrl('http://127.0.0.1:4010', { allowPrivate: true, allowedHosts: [] }).port).toBe('4010');
   });
 
+  it('treats a fully qualified name (trailing dot) like the bare name', () => {
+    const pub = { allowPrivate: false, allowedHosts: [] };
+    for (const url of ['http://localhost.:4010', 'http://foo.localhost./', 'http://metadata.google.internal./', 'http://db.internal./']) {
+      expect(() => assertOutboundUrl(url, pub), url).toThrow(/internal/);
+    }
+    expect(() => assertOutboundUrl('http://127.0.0.1./', pub)).toThrow(/private/);
+    const allow = { allowPrivate: false, allowedHosts: ['*.empresa.com.br', 'api.parceiro.com.'] };
+    expect(assertOutboundUrl('https://rh.empresa.com.br./', allow).hostname).toBe('rh.empresa.com.br.');
+    expect(assertOutboundUrl('https://api.parceiro.com/', allow).hostname).toBe('api.parceiro.com');
+    // Only one dot is dropped, and only from the end: nothing outside the allowlist gets in
+    for (const url of ['https://empresa.com.br./', 'https://rh.empresa.com.br../', 'https://rh.empresa.com.br.evil.com./', 'https://evil.com./']) {
+      expect(() => assertOutboundUrl(url, allow), url).toThrow(/allowlist/);
+    }
+  });
+
   it('carries a translatable reason', () => {
     let err: unknown;
     try {

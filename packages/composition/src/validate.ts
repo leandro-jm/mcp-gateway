@@ -1,5 +1,6 @@
 import { annotationsFromEffect, maxEffect, type ToolAnnotations, type ToolEffect } from '@mcp-gateway/core';
 import { msg, raw, type ServerMessageKey } from '@mcp-gateway/i18n/server';
+import type jsonata from 'jsonata';
 import {
   compileExpr,
   CompositeError,
@@ -8,6 +9,8 @@ import {
   stepDependencies,
   stepRefs,
   topoLevels,
+  unsafeRegexLiterals,
+  unsafeRegexMessage,
   type CompositeDefinition,
   type Issue,
 } from './definition';
@@ -80,11 +83,14 @@ export function validateComposite(
   def.steps.forEach((step, i) => {
     const p = `steps[${i}](${step.id})`;
     for (const expr of [...expressionsIn(step.args), ...(step.when ? [step.when] : []), ...(step.foreach ? [step.foreach.items] : [])]) {
+      let compiled: jsonata.Expression;
       try {
-        compileExpr(expr);
+        compiled = compileExpr(expr);
       } catch (err) {
         errors.push({ path: p, message: msg('composition.invalidExpression', { expr, error: (err as Error).message }) });
+        continue;
       }
+      for (const source of unsafeRegexLiterals(compiled)) errors.push({ path: p, message: unsafeRegexMessage(source) });
     }
     for (const ref of stepDependencies(step)) {
       if (ref === step.id) errors.push({ path: p, message: msg('composition.selfReference') });
@@ -121,7 +127,7 @@ export function validateComposite(
 
   if (def.output) {
     try {
-      compileExpr(def.output);
+      for (const source of unsafeRegexLiterals(compileExpr(def.output))) errors.push({ path: 'output', message: unsafeRegexMessage(source) });
     } catch (err) {
       errors.push({ path: 'output', message: msg('composition.invalidOutputExpression', { error: (err as Error).message }) });
     }

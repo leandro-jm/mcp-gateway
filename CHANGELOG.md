@@ -15,7 +15,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 - **Behavior change:** after the upgrade, the crawler reclassifies OpenAPI tools on their next crawl, silently, without disabling them. Tools reclassified as `external`, `destructive` or `financial` (for example `POST /payments` or `POST /emails`) are no longer covered by a generic allow such as `*`. They need an explicit allow, by name, by a pattern with at least three literal characters or by an `effect:` selector. Review your policies with the simulator before upgrading.
-- View confirmation tokens (ADR-022) are now bound to the arguments of the call, and their single-use nonces live in Redis, so they hold across replicas.
 
 ## [0.2.0] - 2026-11-18
 

@@ -54,7 +54,7 @@ import type { ArgValidator } from './validation';
 import type { CircuitBreaker, RateLimiter } from './guards';
 import { NetworkError, UpstreamTimeout } from './rest-adapter';
 import { agentUpstreamMessage, errorResult, upstreamToToolResult, type ToolResult } from './result';
-import { activeViews, clientHasUi, ConfirmTokens, descriptorUiMeta, fieldErrors, resultUiMeta, type NonceStore } from './ui';
+import { activeViews, clientHasUi, confirmBinding, ConfirmTokens, descriptorUiMeta, fieldErrors, resultUiMeta } from './ui';
 import type { ToolViews } from '@mcp-ui-kit/view-spec';
 import type { ToolRouter } from '../router';
 import { ApprovalRequired, type ApprovalService } from '../approvals/service';
@@ -156,8 +156,8 @@ export interface ExecutorDeps {
   allowPrivateNetworks: boolean;
   /** Decision-model tool router (ADR-025): risk gate before the upstream; absent = no gate. */
   router?: Pick<ToolRouter, 'gateApplies' | 'gate'>;
-  /** Single-use view confirmation nonces (Redis in production); absent = per process. */
-  nonces?: NonceStore;
+  /** Shared single-use store for confirmation nonces (ADR-022); absent = per-process memory. */
+  claimConfirmNonce?: (tenantId: string, nonce: string, expiresAt: number) => Promise<boolean>;
   /** Human approval (ADR-031); absent (replay) = calls that need one are denied. */
   approvals?: Pick<ApprovalService, 'enforce'>;
 }
@@ -267,12 +267,12 @@ export class ToolExecutor {
   private readonly confirmTokens: ConfirmTokens;
 
   constructor(private readonly deps: ExecutorDeps) {
-    this.confirmTokens = new ConfirmTokens((tenantId) => deps.pii.analyticsKey(tenantId), deps.nonces);
+    this.confirmTokens = new ConfirmTokens((tenantId) => deps.pii.analyticsKey(tenantId), deps.claimConfirmNonce);
   }
 
   /**
    * Keyed hash of the arguments the agent sent, minus the gateway's own (`_fields`, `_output`):
-   * loop detection, human approvals and view confirmations all bind to it (ADR-031).
+   * loop detection and human approvals bind to it (ADR-031).
    */
   private async bindingHash(tenantId: string, rawArgs: unknown): Promise<string> {
     const { [AGENT_FIELDS_ARG]: _f, [OUTPUT_ARG]: _o, ...sent } = (rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {}) as Record<string, unknown>;
@@ -430,16 +430,17 @@ export class ToolExecutor {
 
     if (views.input?.kind === 'plan' && ctx.client?.era === 'modern') {
       const token = ctx.ui?.confirmToken;
-      const hash = await this.bindingHash(ctx.tenantId, rawArgs);
-      if (!token || !(await this.confirmTokens.consume(ctx, tool.name, hash, token))) {
+      const binding = confirmBinding(views, rawArgs);
+      if (!token || !(await this.confirmTokens.consume(ctx, tool.name, binding, token))) {
         rec.meta({ ui: { phase: 'input', view: 'plan', ...origin } });
         // no structuredContent: it would have to match the tool output schema
         return {
           content: [{ type: 'text', text: translate(msg('ui.confirmationRequired', { tool: tool.title ?? tool.name }), locale) }],
-          _meta: resultUiMeta(ctx.snapshot, { views, phase: 'input', confirmToken: await this.confirmTokens.issue(ctx, tool.name, hash) }),
+          _meta: resultUiMeta(ctx.snapshot, { views, phase: 'input', confirmToken: await this.confirmTokens.issue(ctx, tool.name, binding) }),
         };
       }
-      // a human confirmed this call (server-side flag; never read from `_meta`): the router gate does not ask again
+      // a confirmation of these arguments (server-side flag; never read from `_meta`). The token
+      // travels through the client, so it satisfies a `confirm` gate outcome but never a deny.
       runCtx = { ...ctx, ui: { ...ctx.ui, confirmed: true } };
     }
 
@@ -809,9 +810,24 @@ export class ToolExecutor {
   }
 
   /**
+   * A composite step's result as the outside may see it (composite output, dry-run report): the
+   * step tool's own PII rules (tool and source scope) and projection apply, as in a direct call
+   * of that tool. The composite keeps the raw value only to chain the next steps.
+   */
+  async presentStep(ctx: Pick<CallContext, 'tenantId' | 'snapshot' | 'principal'>, step: SnapshotTool, body: unknown): Promise<unknown> {
+    const pii = { tenantId: ctx.tenantId, snapshot: ctx.snapshot, locale: ctx.principal.locale, subject: ctx.principal.sub };
+    const redacted = (await this.deps.pii.redactResponse(pii, step, body)).value;
+    const projection = activeProjection(ctx.snapshot, step.id);
+    if (!projection) return redacted;
+    const opts = { include: projection.include, exclude: projection.exclude, maxArrayItems: projection.maxArrayItems, maxBytes: projection.maxBytes };
+    return project(redacted, opts, { locale: ctx.principal.locale }).value;
+  }
+
+  /**
    * Composite tool (F7b.3/F7b.4): runs the DAG calling the base tools with the caller's
-   * identity (authz per step). Raw data stays in memory; redaction, projection and offload
-   * happen once, on the final output. Each step is its own event, linked by `parent_call_id`.
+   * identity (authz per step). Raw data stays in memory to chain the steps; each step result is
+   * redacted and projected under its own tool's rules (`presentStep`) before the output mapping,
+   * and the composite's rules, projection and offload apply on the final output. Each step is its own event, linked by `parent_call_id`.
    */
   protected async runComposite(ctx: CallContext, tool: SnapshotTool, input: Record<string, unknown>, rec: CallRecorder): Promise<UpstreamResult> {
     const comp = ctx.snapshot.composites.find((c) => c.toolId === tool.id);
@@ -842,6 +858,7 @@ export class ToolExecutor {
       const result = await executeComposite(def, input, {
         limits: { maxCalls: limits.maxCalls, maxIntermediateBytes: limits.maxIntermediateBytes },
         locale: ctx.principal.locale,
+        presentStep: (call, value) => this.presentStep(ctx, byName.get(call.tool)!, value),
         callStep: async (call) => {
           const st = byName.get(call.tool)!;
           const stepRec = new CallRecorder(ctx, { kind: 'composite_step', toolName: st.name, parentCallId: rec.callId });

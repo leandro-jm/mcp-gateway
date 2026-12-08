@@ -1,6 +1,6 @@
 import { msg, translate } from '@mcp-gateway/i18n/server';
 import { describe, expect, it } from 'vitest';
-import { ConditionSyntaxError, inTimeWindow, parseConstraint } from './conditions';
+import { ConditionSyntaxError, evalConstraint, inTimeWindow, parseConstraint, type ArgConstraint } from './conditions';
 import { evaluate, type EvalInput, type PolicyRule, type Subject, type ToolRef } from './engine';
 
 const agent: Subject = { sub: 'u-1', clientId: 'agent-dev', roles: ['agent'], groups: ['team-rh'], claims: { unidades: ['uni-1', 'uni-2'], nivel: 3 } };
@@ -112,6 +112,59 @@ describe('policy engine (case table)', () => {
     if (c.reason) expect(d.reason).toBe(c.reason);
     if (c.ruleId) expect(d.ruleId).toBe(c.ruleId);
     expect(translate(d.explanation).length).toBeGreaterThan(0);
+  });
+});
+
+describe('args constraints fail closed on missing or ambiguous values', () => {
+  const noClaim: Subject = { ...agent, claims: {} };
+  const allow = (constraint: ArgConstraint) => r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'rh_*', conditions: { args: [constraint] } });
+  const denyOver = (constraints: ArgConstraint[]) => [
+    r({ subjectType: 'role', subject: 'agent', effect: 'allow', toolPattern: 'rh_*' }),
+    r({ subjectType: 'role', subject: 'agent', effect: 'deny', toolPattern: 'rh_*', conditions: { args: constraints } }),
+  ];
+
+  const table: Array<{ name: string; rules: PolicyRule[]; args: Record<string, unknown>; subject?: Subject; effect: 'allow' | 'deny' }> = [
+    // (a) missing claim and missing argument are not equal
+    { name: 'eq: missing claim and missing arg do not satisfy an allow', rules: [allow('args.unidade_id == claims.unidade')], args: {}, subject: noClaim, effect: 'deny' },
+    { name: 'eq (structured): missing claim and missing arg', rules: [allow({ path: 'unidade_id', op: 'eq', claim: 'unidade' })], args: {}, subject: noClaim, effect: 'deny' },
+    { name: 'eq: missing claim with a present arg', rules: [allow('args.unidade_id == claims.unidade')], args: { unidade_id: 'u-1' }, subject: noClaim, effect: 'deny' },
+    { name: 'eq: present claim and matching arg', rules: [allow('args.unidade_id == claims.unidade')], args: { unidade_id: 'u-1' }, subject: { ...agent, claims: { unidade: 'u-1' } }, effect: 'allow' },
+    { name: 'neq: missing arg does not satisfy an allow', rules: [allow('args.unidade_id != claims.bloqueada')], args: {}, subject: { ...agent, claims: { bloqueada: 'u-9' } }, effect: 'deny' },
+    { name: 'neq: missing claim does not satisfy an allow', rules: [allow('args.unidade_id != claims.bloqueada')], args: { unidade_id: 'u-1' }, subject: noClaim, effect: 'deny' },
+    { name: 'neq: both present and different', rules: [allow('args.unidade_id != claims.bloqueada')], args: { unidade_id: 'u-1' }, subject: { ...agent, claims: { bloqueada: 'u-9' } }, effect: 'allow' },
+    { name: 'neq (structured) with a missing literal value', rules: [allow({ path: 'unidade_id', op: 'neq' })], args: { unidade_id: 'u-1' }, effect: 'deny' },
+    { name: 'in: missing claim list', rules: [allow('args.unidade_id in claims.unidades')], args: { unidade_id: 'u-1' }, subject: noClaim, effect: 'deny' },
+    { name: 'not_in: missing claim list does not satisfy an allow', rules: [allow('args.unidade_id not_in claims.bloqueadas')], args: { unidade_id: 'u-1' }, subject: noClaim, effect: 'deny' },
+    { name: 'not_in: missing arg does not satisfy an allow', rules: [allow('args.unidade_id not_in claims.unidades')], args: {}, effect: 'deny' },
+    { name: 'deny neq: missing arg still denies', rules: denyOver(['args.unidade_id != claims.unidade']), args: {}, subject: { ...agent, claims: { unidade: 'u-1' } }, effect: 'deny' },
+    { name: 'deny not_in: missing arg still denies', rules: denyOver(['args.unidade_id not_in claims.unidades']), args: {}, effect: 'deny' },
+    { name: 'deny scoped with exists does not apply without the arg', rules: denyOver(['args.size exists', 'args.size gt 100']), args: {}, effect: 'allow' },
+    { name: 'deny scoped with exists applies with the arg', rules: denyOver(['args.size exists', 'args.size gt 100']), args: { size: 500 }, effect: 'deny' },
+    // (b) an empty array is not a subset grant ("no filter" usually means "all")
+    { name: 'in: empty array does not satisfy an allow', rules: [allow('args.unidades in claims.unidades')], args: { unidades: [] }, effect: 'deny' },
+    { name: 'not_in: empty array does not satisfy an allow', rules: [allow('args.unidades not_in claims.unidades')], args: { unidades: [] }, effect: 'deny' },
+    { name: 'in: non-empty subset still allowed', rules: [allow('args.unidades in claims.unidades')], args: { unidades: ['uni-1'] }, effect: 'allow' },
+    // (c) only plain decimal numbers compare numerically
+    { name: 'lte: hex string is not a number', rules: [allow('args.valor <= 1000')], args: { valor: '0x3E8' }, effect: 'deny' },
+    { name: 'lte: exponent string is not a number', rules: [allow('args.valor <= 1000')], args: { valor: '1e3' }, effect: 'deny' },
+    { name: 'lte: binary string is not a number', rules: [allow('args.valor <= 1000')], args: { valor: '0b1' }, effect: 'deny' },
+    { name: 'lte: padded string is not a number', rules: [allow('args.valor <= 1000')], args: { valor: ' 999 ' }, effect: 'deny' },
+    { name: 'lte: plain decimal string compares', rules: [allow('args.valor <= 1000')], args: { valor: '999.50' }, effect: 'allow' },
+    { name: 'lte: negative decimal string compares', rules: [allow('args.valor <= 1000')], args: { valor: '-5' }, effect: 'allow' },
+    { name: 'lte: number compares', rules: [allow('args.valor <= 1000')], args: { valor: 1000 }, effect: 'allow' },
+    { name: 'deny gt: exponent string still denies', rules: denyOver(['args.valor > 1000']), args: { valor: '1e9' }, effect: 'deny' },
+  ];
+
+  it.each(table)('$name', (c) => {
+    const d = evaluate(c.rules, { subject: c.subject ?? agent, tool: T.list, mode: 'call', now: MON_10, args: c.args });
+    expect(d.effect).toBe(c.effect);
+  });
+
+  it('evalConstraint reports a missing operand as not evaluable', () => {
+    expect(evalConstraint('args.a == claims.b', {}, {})).toBeUndefined();
+    expect(evalConstraint('args.a != claims.b', { a: 1 }, {})).toBeUndefined();
+    expect(evalConstraint('args.a exists', {}, {})).toBe(false);
+    expect(evalConstraint('args.a not_exists', {}, {})).toBe(true);
   });
 });
 

@@ -40,19 +40,60 @@ function appliedSecrets(before: { headers: Record<string, string>; query: URLSea
   for (const [k, v] of Object.entries(req.headers)) {
     if (before.headers[k] === v) continue;
     out.add(v);
-    const scheme = /^(?:Bearer|Basic)\s+(.+)$/i.exec(v);
-    if (scheme) out.add(scheme[1]!);
+    const scheme = /^(Bearer|Basic)\s+(.+)$/i.exec(v);
+    if (!scheme) continue;
+    out.add(scheme[2]!);
+    if (scheme[1]!.toLowerCase() === 'basic') {
+      // Upstreams also echo the decoded "user:password" (or just the password) in auth errors.
+      const decoded = Buffer.from(scheme[2]!, 'base64').toString('utf8');
+      const colon = decoded.indexOf(':');
+      if (colon >= 0) out.add(decoded).add(decoded.slice(colon + 1));
+    }
   }
   for (const [k, v] of req.url.searchParams) if (!before.query.getAll(k).includes(v)) out.add(v);
   return [...out].filter((s) => s.length >= 8); // short values would scrub ordinary text
 }
 
-/** Upstreams echo the API key in pagination links, debug fields and errors: scrub it from the body. */
-function scrubSecrets(text: string, secrets: string[]): string {
-  for (const s of secrets) {
-    for (const form of new Set([s, encodeURIComponent(s)])) if (text.includes(form)) text = text.split(form).join('[credential]');
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** "%xx" for each UTF-8 byte, hex digits in either case. */
+const percentPattern = (ch: string) =>
+  [...Buffer.from(ch, 'utf8')]
+    .map((b) => `%${b.toString(16).padStart(2, '0').replace(/[a-f]/g, (d) => `[${d}${d.toUpperCase()}]`)}`)
+    .join('');
+
+/**
+ * Matches the secret in the forms an upstream may echo it: raw, percent-encoded in any case
+ * (encodeURIComponent, form encoding with "+" for space, %7E, partially encoded) and JSON-escaped "\/".
+ */
+function secretPattern(secret: string): RegExp {
+  let source = '';
+  for (const ch of secret) {
+    if (/[A-Za-z0-9]/.test(ch)) {
+      source += ch;
+      continue;
+    }
+    const forms = [escapeRegExp(ch), percentPattern(ch)];
+    if (ch === ' ') forms.push('\\+');
+    if (ch === '/') forms.push('\\\\/');
+    source += `(?:${forms.join('|')})`;
   }
+  return new RegExp(source, 'g');
+}
+
+/** Upstreams echo the API key in pagination links, debug fields and errors: scrub it from the body. */
+function scrubText(text: string, patterns: RegExp[]): string {
+  for (const re of patterns) text = text.replace(re, '[credential]');
   return text;
+}
+
+/** JSON escapes (\uXXXX, "\/") only disappear after parsing: scrub the parsed strings too. */
+function scrubParsed(value: unknown, patterns: RegExp[]): unknown {
+  if (typeof value === 'string') return scrubText(value, patterns);
+  if (Array.isArray(value)) return value.map((v) => scrubParsed(v, patterns));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [scrubText(k, patterns), scrubParsed(v, patterns)]));
+  }
+  return value;
 }
 
 /** The gateway's trace headers replace any same-named header that came from the arguments. */
@@ -85,7 +126,7 @@ export class RestAdapter implements UpstreamAdapter {
       const oauthToken = call.source.credentialId
         ? await this.credentials.apply(call.tenantId, call.source.credentialId, req, call.network)
         : null;
-      const secrets = appliedSecrets(before, req);
+      const secrets = appliedSecrets(before, req).map(secretPattern);
       let res: Response;
       try {
         res = await this.send(req, timeoutMs, call.network, call.signal);
@@ -112,12 +153,12 @@ export class RestAdapter implements UpstreamAdapter {
       }
 
       const { text: rawText, bytes } = await readBody(res, call.maxResponseBytes);
-      const text = scrubSecrets(rawText, secrets);
+      const text = scrubText(rawText, secrets);
       const contentType = res.headers.get('content-type') ?? undefined;
       let body: unknown = text;
       if (text && contentType && /json/i.test(contentType)) {
         try {
-          body = JSON.parse(text);
+          body = scrubParsed(JSON.parse(text), secrets);
         } catch {
           body = text;
         }
