@@ -94,8 +94,9 @@ Restrições do SDK (`@modelcontextprotocol/server@2.3.1`):
   - passar um `AbortSignal` ligado ao `close` de `reply.raw` para o `toWebRequest`.
 - **Modo de resposta:** `events/stream` usa `responseMode: 'auto'`. Erros de validação (`NotFound`, `InvalidParams`) saem como JSON-RPC imediato, sem abrir o stream, como a spec exige. O primeiro `notifications/events/active` promove a resposta para SSE.
 - **Despertar entre réplicas:**
-  - Uma decisão publica o id do tenant no canal `events:wake` (pub/sub Redis, sem payload) depois do commit. Expirações não publicam nada: elas são previsíveis, e o próprio timer as encontra.
-  - Cada réplica mantém uma assinatura pub/sub compartilhada e, ao receber o aviso, roda a mesma query do poll para os streams locais daquele tenant.
+  - Uma decisão publica no canal `events:wake` (pub/sub Redis) o id do tenant e o hash de escopo do solicitante (`sha256(tenantId\0sub)`, o mesmo do cursor), depois do commit. O sujeito nunca vai em claro. Expirações não publicam nada: elas são previsíveis, e o próprio timer as encontra.
+  - Cada réplica mantém uma assinatura pub/sub compartilhada e, ao receber o aviso, roda a mesma query do poll só para os streams locais daquele sujeito. Uma mensagem só com o id do tenant acorda todos os streams dele.
+  - Na primeira versão, o aviso levava só o tenant. O teste de carga da F22.8 mostrou o custo: cada decisão fazia todos os streams do tenant consultarem o Postgres ao mesmo tempo, e um request sem relação subia de 17 ms para 831 ms no p50 com 2 000 streams ([relatório](../perf/events-hub-2026-12-08.md)).
   - Um timer local cobre as expirações e uma mensagem perdida: a cada `heartbeatMs`, a query roda de qualquer forma.
   - O pub/sub é só um despertador. A fonte de verdade continua no Postgres, então perder uma mensagem só atrasa o evento.
 - **Mensagens:** `active`, depois `event`, `heartbeat` (que avança o cursor) e `error`. O `heartbeatMs` concedido fica entre 10 s e 60 s (padrão 30 s).

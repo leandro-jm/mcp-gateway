@@ -1,5 +1,5 @@
 import { readEventSettings } from '@mcp-gateway/core';
-import { afterInstant, grantHeartbeatMs, readUpTo, SETTLE_MS, type Position } from '@mcp-gateway/events';
+import { afterInstant, grantHeartbeatMs, readUpTo, scopeHash, SETTLE_MS, type Position } from '@mcp-gateway/events';
 import { msg } from '@mcp-gateway/i18n/server';
 import type { ServerContext } from '@modelcontextprotocol/server';
 import type { Redis } from 'ioredis';
@@ -10,7 +10,7 @@ import type { RegistrySnapshot } from '../../registry/snapshot';
 import type { Metrics } from '../../telemetry/metrics';
 import { EVENTS_METHOD, EVENTS_NOTIFICATION, EventsError, SUBSCRIPTION_ID_META, type SubscriptionParams } from './protocol';
 import type { EventsService } from './service';
-import { EVENTS_WAKE_CHANNEL } from './wake';
+import { EVENTS_WAKE_CHANNEL, parseWakeMessage } from './wake';
 
 export interface EventStreamsDeps {
   events: EventsService;
@@ -32,14 +32,20 @@ type EndReason = 'client' | 'shutdown' | 'revoked' | 'disabled';
 
 type Signal = 'wake' | 'shutdown';
 
+/** One open stream as the hub sees it: the scope hash of its subject and its signal. */
+interface Listener {
+  subject: string;
+  signal(s: Signal): void;
+}
+
 /**
  * `events/stream` on this replica (ADR-032 §5). A stream lives inside its request: it needs no
  * affinity, and closing the request releases it. One pub/sub subscription per replica wakes the
- * streams of a tenant after a decision; a timer per stream covers expiries, lost wake-ups and the
+ * streams of the requester after a decision; a timer per stream covers expiries, lost wake-ups and the
  * heartbeat. Postgres stays the source of truth: every delivery is a read like a poll.
  */
 export class EventStreams {
-  private readonly byTenant = new Map<string, Set<(s: Signal) => void>>();
+  private readonly byTenant = new Map<string, Set<Listener>>();
   private readonly bySubject = new Map<string, number>();
   private total = 0;
   private closing = false;
@@ -53,16 +59,22 @@ export class EventStreams {
     return this.total;
   }
 
-  /** Wakes the streams of a tenant on this replica (the pub/sub listener calls it). */
-  wake(tenantId: string): void {
-    for (const listener of this.byTenant.get(tenantId) ?? []) listener('wake');
+  /**
+   * Wakes the streams of one subject of a tenant on this replica (the pub/sub listener calls it);
+   * without a subject hash, every stream of the tenant.
+   */
+  wake(tenantId: string, subject?: string): void {
+    for (const l of this.byTenant.get(tenantId) ?? []) if (subject === undefined || l.subject === subject) l.signal('wake');
   }
 
   private ensureSubscribed(): Promise<void> {
     if (!this.subscribed) {
       const sub = this.deps.redis.duplicate();
       this.subscriber = sub;
-      sub.on('message', (_channel: string, tenantId: string) => this.wake(tenantId));
+      sub.on('message', (_channel: string, message: string) => {
+        const { tenantId, subject } = parseWakeMessage(message);
+        this.wake(tenantId, subject);
+      });
       sub.on('error', (err: unknown) => this.deps.logger.warn({ err }, 'events wake-up subscription error'));
       this.subscribed = sub.subscribe(EVENTS_WAKE_CHANNEL).then(
         () => undefined,
@@ -138,7 +150,7 @@ export class EventStreams {
     let wakeDue = false;
     let wakeTimer: NodeJS.Timeout | undefined;
     let interrupt: (() => void) | undefined;
-    const listener = (s: Signal) => {
+    const signalStream = (s: Signal) => {
       if (s === 'shutdown') {
         end = 'shutdown';
         stopped = true;
@@ -152,6 +164,7 @@ export class EventStreams {
         interrupt?.();
       }, SETTLE_MS + 100);
     };
+    const listener: Listener = { subject: scopeHash(sub.scope), signal: signalStream };
     tenantStreams.add(listener);
 
     const notify = async (method: string, payload: Record<string, unknown>): Promise<boolean> => {
@@ -249,7 +262,7 @@ export class EventStreams {
     this.closing = true;
     if (this.total > 0) {
       const drained = new Promise<void>((resolve) => this.drained.add(resolve));
-      for (const listeners of this.byTenant.values()) for (const l of listeners) l('shutdown');
+      for (const listeners of this.byTenant.values()) for (const l of listeners) l.signal('shutdown');
       await Promise.race([drained, new Promise((r) => setTimeout(r, timeoutMs).unref())]);
     }
     this.subscriber?.disconnect();

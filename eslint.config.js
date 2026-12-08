@@ -73,7 +73,7 @@ export default tseslint.config(
   },
   {
     // exemplos de uso imprimem no terminal
-    files: ['examples/**/*.ts'],
+    files: ['examples/**/*.ts', 'perf/**/*.ts'],
     rules: { 'no-console': 'off' },
   },
   {
