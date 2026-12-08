@@ -904,6 +904,41 @@ Objetivo: o risco de uma tool passa a ser classificado pelo servidor (`read`, `w
 
 > As migrations da fase B da F20 (F20.11) passam a usar o número seguinte ao da 0029.
 
+### F22 — Eventos MCP: aprovações (ADR-032)
+
+Objetivo: o gateway implementa a extensão `io.modelcontextprotocol/events` (Beta) para clientes 2026-07-28, começando pelo evento `gateway_approval_updated`. O agente sabe quando a aprovação que pediu foi decidida ou expirou, por poll ou stream, sem tentar de novo às cegas. A extensão vem desligada por tenant. As fontes de dados do upstream (fase B) e o webhook (fase C) ficam fora e têm os requisitos registrados no ADR-032.
+
+**F22.1 ADR e plano**
+- ADR-032 aceito, ameaças T23–T25 no ADR-003, marco M13, timeout de idle do proxy no `docs/deploy.md`.
+
+**F22.2 Pacote puro `@mcp-gateway/events`**
+- Cursor opaco assinado (tenant, hash do sujeito, instante, id), instante efetivo e janela de leitura, validação de `maxEvents`, `maxAgeMs` e `heartbeatMs`; entra na lista de pacotes puros do ESLint; schema da spec vendorizado de um commit fixo do `ext-events`.
+- CA: cursor de outro tenant, de outro sujeito ou adulterado é rejeitado; expiração sem `changed_at` cai no instante `expires_at`; `maxAgeMs` posterior ao cursor marca `truncated`.
+
+**F22.3 Fonte das aprovações**
+- `ApprovalEventsRepo.since(tenantId, sub, posição, limite)`: eventos derivados de `decided_at` (decisão) e `expires_at` (expiração), sem coluna nova nem migration, com o filtro `created_at` que usa o índice existente; publicação de `evt:wake:{tenantId}` depois de uma decisão; settings `events` do tenant (`enabled`, `pollIntervalMs`, tetos), validadas no `PATCH /tenants/:id`.
+- CA: repositório com `tenantId`; um commit atrasado dentro da janela de 2 s não é pulado; decisão e expiração geram cada uma um único `eventId`; aprovação consumida não expira.
+
+**F22.4 `events/list` e `events/poll`**
+- Módulo `mcp/events/protocol.ts`; anúncio em `capabilities.extensions` só com a flag ligada; handlers registrados apenas para a era 2026-07-28 (native, virtual server, Omni); `Mcp-Name` obrigatório e conferido; balde de rate limit próprio; `CallEventKind` `event`; métricas; textos nos três locales.
+- CA: cliente 2025 recebe `-32601`; tenant sem a flag não anuncia nem atende; `approvalId` de outro sujeito devolve `NotFound`; payload sem argumentos nem prévia; contrato validado contra o schema vendorizado.
+
+**F22.5 Streaming no `McpSurface`**
+- Pipe do `res.body` para `reply.raw` e `AbortSignal` ligado ao `close` da resposta, para todas as superfícies 2026-07-28.
+- CA: respostas JSON atuais sem regressão (suites de `mcp/` verdes); desconexão do cliente cancela o handler (teste com handler longo).
+
+**F22.6 `events/stream`**
+- `responseMode: 'auto'` para o método; hub por réplica com uma assinatura pub/sub compartilhada e timer de heartbeat; `active`, `event`, `heartbeat`, `terminated` (só fim real); `StreamEventsResult` no SIGTERM; tetos por principal e réplica (`-32025`); fora do rate limiter e do cap de concorrência; `CallEvent` no fechamento.
+- CA: erro de validação sai como JSON-RPC sem abrir SSE; com duas réplicas, uma decisão feita na réplica A chega ao stream aberto na B; pub/sub perdido só atrasa até o próximo heartbeat; token revogado termina o stream; nenhum vazamento em 1 000 aberturas e fechamentos.
+
+**F22.7 Admin UI e testkit**
+- Toggle e limites de eventos nas settings do tenant; cliente de exemplo no `testkit` que espera uma aprovação por poll e por stream; dica no texto devolvido ao agente (ADR-031) de que ele pode assinar `gateway_approval_updated` quando o cliente anuncia a extensão.
+- CA: textos nos três locales; E2E da tela de aprovações decide um pedido e o cliente de exemplo recebe o evento.
+
+**F22.8 Testes e fechamento**
+- `security/events` com T23–T25, teste de carga do hub (`docs/perf`), CHANGELOG.
+- CA: todos os casos de T23–T25 cobertos; `pnpm check`, `pnpm test` e `pnpm test:int` verdes; regressão de aprovações verde.
+
 ---
 
 ## 5. Ordem e marcos
@@ -922,6 +957,7 @@ Objetivo: o risco de uma tool passa a ser classificado pelo servidor (`read`, `w
 | M10 — Roteamento assistido | F19 | Modelos de decisão reordenam a busca, encurtam a lista de tools e passam escritas por um gate de risco, como plugin opcional |
 | M11 — Clientes OAuth e SSO | F20 | Clientes MCP que só falam OAuth conectam com a identidade do usuário, e o login humano pode vir do IdP OIDC do tenant |
 | M12 — Ações com aprovação humana | F21 | O servidor classifica o efeito de cada tool, e envios, pagamentos e exclusões podem exigir aprovação humana fora do cliente |
+| M13 — Eventos MCP | F22 | Agentes ficam sabendo, por poll ou stream, quando uma aprovação foi decidida ou expirou |
 
 M2 é o mínimo para qualquer uso com dados reais de clientes.
 

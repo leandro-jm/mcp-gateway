@@ -121,6 +121,8 @@ mcp-admin.empresa.com {
 ```
 Respostas MCP são JSON (stateless) e o modo Omni dinâmico usa SSE. Caddy e Traefik já fazem streaming sem buffer. No nginx, use `proxy_buffering off`. Com **várias réplicas** do gateway, o modo Omni dinâmico exige afinidade por `mcp-session-id` (ADR-009). O modo padrão não exige.
 
+Com os eventos MCP ligados num tenant (ADR-032), `events/stream` mantém um POST aberto em SSE, com um heartbeat a cada 30 s por padrão (máximo de 60 s). O timeout de idle de qualquer proxy ou balanceador na frente do gateway precisa ser maior que o heartbeat, e esses streams não precisam de afinidade. No nginx, além de `proxy_buffering off`, use `proxy_read_timeout` de pelo menos 90 s.
+
 ## 7. Primeiro admin, tenant e source
 **Pela Admin UI (recomendado, ADR-024)**
 1. Defina `SETUP_TOKEN` antes de subir a stack (`openssl rand -hex 16`, pelo menos 16 caracteres).
