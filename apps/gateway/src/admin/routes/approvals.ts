@@ -4,6 +4,7 @@ import { msg } from '@mcp-gateway/i18n/server';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { z } from 'zod';
 import type { Principal } from '../../auth/tokens';
+import { wakeEvents } from '../../mcp/events/wake';
 import type { Services } from '../../services';
 import { isAdmin, requirePrincipal, resolveTenantId } from '../auth';
 import { approvalDecisionSchema, approvalQuery, approvalSchema, errorResponses, page, uuidParam } from '../schemas';
@@ -103,6 +104,8 @@ export const approvalRoutes: FastifyPluginAsyncZod<{ services: Services }> = asy
         }
         const decided = await repo.decide(tenantId, r.id, { status: action === 'approve' ? 'approved' : 'rejected', decidedBy: p.sub, note: req.body.note || null });
         if (!decided) throw new ValidationError(msg('admin.approvalNotPending'));
+        // push streams of the requester pick the decision up now instead of on the next heartbeat (ADR-032)
+        await wakeEvents(services.redis, tenantId, services.logger);
         // the note is free text: it stays in the request, not in the audit trail
         await services.repos.audit.record(tenantId, {
           action: `approval.${action}`,

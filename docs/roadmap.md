@@ -916,7 +916,7 @@ Objetivo: o gateway implementa a extensão `io.modelcontextprotocol/events` (Bet
 - CA: cursor de outro tenant, de outro sujeito ou adulterado é rejeitado; expiração sem `changed_at` cai no instante `expires_at`; `maxAgeMs` posterior ao cursor marca `truncated`.
 
 **F22.3 Fonte das aprovações**
-- `ApprovalEventsRepo.since(tenantId, sub, posição, limite)`: eventos derivados de `decided_at` (decisão) e `expires_at` (expiração), sem coluna nova nem migration, com o filtro `created_at` que usa o índice existente; publicação de `evt:wake:{tenantId}` depois de uma decisão; settings `events` do tenant (`enabled`, `pollIntervalMs`, tetos), validadas no `PATCH /tenants/:id`.
+- `ApprovalEventsRepo.since(tenantId, sub, posição, limite)`: eventos derivados de `decided_at` (decisão) e `expires_at` (expiração), sem coluna nova nem migration, com o filtro `created_at` que usa o índice existente; publicação no canal `events:wake` depois de uma decisão; settings `events` do tenant (`enabled`, `pollIntervalMs`, tetos), validadas no `PATCH /tenants/:id`.
 - CA: repositório com `tenantId`; um commit atrasado dentro da janela de 2 s não é pulado; decisão e expiração geram cada uma um único `eventId`; aprovação consumida não expira.
 
 **F22.4 `events/list` e `events/poll`**

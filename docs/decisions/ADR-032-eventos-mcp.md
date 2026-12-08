@@ -94,7 +94,7 @@ Restrições do SDK (`@modelcontextprotocol/server@2.3.1`):
   - passar um `AbortSignal` ligado ao `close` de `reply.raw` para o `toWebRequest`.
 - **Modo de resposta:** `events/stream` usa `responseMode: 'auto'`. Erros de validação (`NotFound`, `InvalidParams`) saem como JSON-RPC imediato, sem abrir o stream, como a spec exige. O primeiro `notifications/events/active` promove a resposta para SSE.
 - **Despertar entre réplicas:**
-  - Uma decisão publica `evt:wake:{tenantId}` (pub/sub Redis, sem payload) depois do commit. Expirações não publicam nada: elas são previsíveis, e o próprio timer as encontra.
+  - Uma decisão publica o id do tenant no canal `events:wake` (pub/sub Redis, sem payload) depois do commit. Expirações não publicam nada: elas são previsíveis, e o próprio timer as encontra.
   - Cada réplica mantém uma assinatura pub/sub compartilhada e, ao receber o aviso, roda a mesma query do poll para os streams locais daquele tenant.
   - Um timer local cobre as expirações e uma mensagem perdida: a cada `heartbeatMs`, a query roda de qualquer forma.
   - O pub/sub é só um despertador. A fonte de verdade continua no Postgres, então perder uma mensagem só atrasa o evento.

@@ -18,6 +18,7 @@ import {
   SubjectRefsRepo,
   CompositesRepo,
   DebugCaptureMaintenance,
+  ApprovalEventsRepo,
   ApprovalMaintenance,
   ApprovalsRepo,
   DebugCapturesRepo,
@@ -106,6 +107,7 @@ export interface Repos {
   agentAnalytics: AgentAnalyticsRepo;
   approvals: ApprovalsRepo;
   approvalMaintenance: ApprovalMaintenance;
+  approvalEvents: ApprovalEventsRepo;
 }
 
 export interface Services {
@@ -210,6 +212,7 @@ export function createRepos(db: Db, keyring: Keyring): Repos {
     agentAnalytics: new AgentAnalyticsRepo(db),
     approvals: new ApprovalsRepo(db),
     approvalMaintenance: new ApprovalMaintenance(db),
+    approvalEvents: new ApprovalEventsRepo(db),
   };
 }
 
