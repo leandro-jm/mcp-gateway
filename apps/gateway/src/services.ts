@@ -59,6 +59,7 @@ import { ArtifactService } from './proxy/artifacts';
 import { DebugCaptureService } from './proxy/debug-capture';
 import { PiiService } from './proxy/pii';
 import { ApprovalService } from './approvals/service';
+import { EventsService } from './mcp/events/service';
 import { RestAdapter } from './proxy/rest-adapter';
 import { ArgValidator } from './proxy/validation';
 import { SessionStore } from './mcp/sessions';
@@ -136,6 +137,8 @@ export interface Services {
   router?: ToolRouter;
   /** Human approval of calls covered by `require_approval` rules (ADR-031). */
   approvals: ApprovalService;
+  /** MCP events (ADR-032): catalog, subscription checks and reads shared by poll and push. */
+  events: EventsService;
   metrics: Metrics;
   tracing: TracingHandle;
   /** Analytics sink for call events (ADR-016). */
@@ -307,6 +310,16 @@ export function createServices(
     claimConfirmNonce: async (tenantId, nonce, expiresAt) =>
       (await redis.set(`ui-confirm:${tenantId}:${nonce}`, '1', 'PX', Math.max(1, expiresAt - Date.now()), 'NX')) === 'OK',
   });
+  const events = new EventsService({
+    approvalEvents: repos.approvalEvents,
+    approvals: repos.approvals,
+    keyring,
+    rateLimiter,
+    executor,
+    metrics,
+    approvalUrl: (id) => approvals.urlOf(id),
+    delivery: ['poll'],
+  });
   return {
     config,
     logger,
@@ -329,6 +342,7 @@ export function createServices(
     decisions,
     ...(router ? { router } : {}),
     approvals,
+    events,
     metrics,
     tracing,
     callEvents,

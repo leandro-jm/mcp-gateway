@@ -4,7 +4,8 @@
  * free text: only counts, hashes, names and identifiers that are already sanitized.
  */
 
-export type CallEventKind = 'tool' | 'composite_step' | 'meta' | 'list' | 'artifact' | 'outcome';
+/** `event`: an MCP events request (`events/list`, `events/poll`, a closed `events/stream`; ADR-032). */
+export type CallEventKind = 'tool' | 'composite_step' | 'meta' | 'list' | 'artifact' | 'outcome' | 'event';
 
 /** Where the call entered the gateway. */
 export type CallEndpoint = 'mcp' | 'server' | 'omni' | 'server_omni' | 'playground' | 'observability' | 'api';
@@ -92,6 +93,11 @@ export interface EventMeta {
    * is `input` when the call stopped at a form/confirmation instead of running.
    */
   ui?: { origin?: 'app'; phase: 'input' | 'result'; view?: string };
+  /**
+   * MCP events request (ADR-032): event type, delivery mode and how many occurrences went out.
+   * Never the arguments, the cursor or an occurrence id.
+   */
+  events?: { name?: string; mode: 'list' | 'poll' | 'push'; delivered: number; truncated?: boolean; end?: string };
 }
 
 export interface CallEvent {

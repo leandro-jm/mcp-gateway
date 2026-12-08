@@ -10,6 +10,7 @@ import {
   spanName,
   toSpanAttributes,
   type CallEndpoint,
+  type EventMeta,
   type EventToolKind,
   type PluginDecision,
   type SessionSource,
@@ -532,6 +533,19 @@ export class ToolExecutor {
     }
     for (const d of opts.plugins ?? []) rec.plugin(d);
     void this.finish(ctx, rec, undefined, undefined);
+  }
+
+  /**
+   * `event` record of an MCP events request (ADR-032 §6). Starts now and is written when the
+   * returned function is called: right away for `events/list` and `events/poll`, when the stream
+   * closes for `events/stream`. Only the event name, mode and counts: never arguments or cursors.
+   */
+  eventRecord(ctx: CallContext, method: string): (events: NonNullable<EventMeta['events']>) => void {
+    const rec = new CallRecorder(ctx, { kind: 'event', toolName: method });
+    return (events) => {
+      rec.meta({ events });
+      void this.finish(ctx, rec, undefined, undefined);
+    };
   }
 
   /** Risk gate of the tool router: records the decision and denies when the outcome resolves to deny. */

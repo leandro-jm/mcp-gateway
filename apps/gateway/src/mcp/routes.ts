@@ -35,9 +35,16 @@ interface Surfaces {
 }
 
 function createSurfaces(deps: McpRouteDeps): Surfaces {
-  const omniDeps = { executor: deps.executor, search: deps.search, artifacts: deps.services.artifacts, outcomes: outcomeHandler(deps.services), router: deps.services.router };
+  const omniDeps = {
+    executor: deps.executor,
+    search: deps.search,
+    artifacts: deps.services.artifacts,
+    outcomes: outcomeHandler(deps.services),
+    router: deps.services.router,
+    events: deps.services.events,
+  };
   return {
-    native: new McpSurface((ctx) => createMcpServer(deps.executor, ctx, deps.services.artifacts, outcomeHandler(deps.services), deps.services.router)),
+    native: new McpSurface((ctx) => createMcpServer(deps.executor, ctx, deps.services.artifacts, outcomeHandler(deps.services), deps.services.router, deps.services.events)),
     omni: new McpSurface((ctx) => createOmniServer(omniDeps, () => ctx, { dynamic: false, discovered: new Set() })),
     observability: new McpSurface((ctx) => createObservabilityServer(deps.services, ctx)),
   };

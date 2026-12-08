@@ -14,6 +14,8 @@ import { errorResult, type ToolResult } from '../proxy/result';
 import { toRoutable, type ToolRouter } from '../router';
 import type { ToolSearch } from '../search/tool-search';
 import { SERVER_INFO } from './server';
+import { eventsExtensions, registerEvents } from './events/register';
+import type { EventsService } from './events/service';
 
 /** Omni meta-tool definitions, in the session locale. */
 export function omniTools(locale: Locale) {
@@ -92,6 +94,8 @@ export interface OmniDeps {
   outcomes?: OutcomeHandler;
   /** Decision-model tool router (ADR-025): reranks `search_tools` when the tenant turns it on. */
   router?: ToolRouter;
+  /** MCP events (ADR-032), served on the 2026-07-28 era only. */
+  events?: EventsService;
 }
 
 /**
@@ -113,7 +117,7 @@ export function createOmniServer(deps: OmniDeps, getCtx: () => CallContext, sess
   const server = new Server(
     { ...SERVER_INFO, name: vs ? `mcp-gateway/${vs.slug}/omni` : 'mcp-gateway/omni', ...(vs?.name ? { title: `${vs.name} (Omni)` } : {}) },
     {
-      capabilities: { tools: { listChanged: true }, resources: {} },
+      capabilities: { tools: { listChanged: true }, resources: {}, ...eventsExtensions(deps.events, getCtx()) },
       instructions:
         `${(vs?.instructions ?? vs?.description) ? `${vs!.instructions ?? vs!.description}\n\n` : ''}` +
         text(msg('mcp.omniInstructions')) +
@@ -220,6 +224,8 @@ export function createOmniServer(deps: OmniDeps, getCtx: () => CallContext, sess
   };
 
   registerResources(server, [...(deps.artifacts ? [artifactResources(deps.artifacts)] : []), uiResources()], current);
+  // dynamic sessions are 2025-era only, where events are never served (ADR-021, ADR-032)
+  if (!session.dynamic) registerEvents(server, deps.events, current());
   return server;
 }
 

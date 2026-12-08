@@ -2,7 +2,9 @@ import { NodeStreamableHTTPServerTransport, toWebRequest } from '@modelcontextpr
 import { createMcpHandler, isLegacyRequest, type AuthInfo, type McpHttpHandler, type Server } from '@modelcontextprotocol/server';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { CallContext } from '../proxy/executor';
+import { msg, translate } from '@mcp-gateway/i18n/server';
 import { legacyClient } from './call-context';
+import { EVENTS_ERROR, eventsHeaderMismatch } from './events/protocol';
 
 /** Key of the resolved `CallContext` inside the pass-through `authInfo.extra` (never sent anywhere). */
 const CTX_KEY = 'io.github.leandro-jm.mcp-gateway/ctx';
@@ -59,6 +61,14 @@ export class McpSurface {
       });
       await server.connect(transport);
       await transport.handleRequest(req.raw, reply.raw, req.body);
+      return;
+    }
+    // `Mcp-Name` of the events methods, which the SDK does not know (ADR-032 §4)
+    const mismatch = eventsHeaderMismatch(req.body, req.headers['mcp-name']);
+    if (mismatch) {
+      const message = translate(msg('events.headerMismatch'), ctx.principal.locale);
+      reply.raw.writeHead(400, { 'content-type': 'application/json' });
+      reply.raw.end(JSON.stringify({ jsonrpc: '2.0', id: mismatch.id, error: { code: EVENTS_ERROR.HeaderMismatch, message } }));
       return;
     }
     const res = await this.modern.fetch(cls.request, { authInfo: authInfoOf(ctx), parsedBody: req.body });
