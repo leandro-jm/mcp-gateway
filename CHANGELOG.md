@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- New `cuit` value detector (category `documento`) for Argentine CUIT and CUIL numbers in the formatted form `XX-XXXXXXXX-X`, with prefix and check digit validation.
 - Server-side tool effect and human approval (ADR-031).
   - Every tool has an effect, `read`, `write`, `external`, `destructive` or `financial`. The crawler classifies it from the `x-mcp-effect` extension, the HTTP method and verbs in the operation id and path (en, pt, es); owners may raise it and admins may also lower it. The MCP annotations clients see are derived from it, and policies select it with `effect:<effect>`. A drift that raises the effect disables the tool.
   - New policy rule effect `require_approval` (`conditions.approval`: approver `self` or a `role`, `ttlSec`). It never grants access: when other rules allow the call, the call is held until a person approves it. The agent gets a link to the Admin UI and repeats the call with the same arguments. An approval covers one call, bound to the requester, the tool version and the arguments, and expires.

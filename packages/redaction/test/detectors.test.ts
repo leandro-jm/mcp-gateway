@@ -5,6 +5,7 @@ import {
   findValueMatches,
   isValidCnpj,
   isValidCpf,
+  isValidCuit,
   isValidIban,
   isValidPhoneBr,
   isValidPis,
@@ -38,6 +39,24 @@ describe('value detectors', () => {
     expect(ids('cartão 4111-1111-1111-1111 ok')).toEqual([['cartao', '4111-1111-1111-1111']]);
     expect(isValidIban('DE89 3704 0044 0532 0130 00')).toBe(true);
     expect(isValidIban('DE89 3704 0044 0532 0130 01')).toBe(false);
+  });
+
+  it('CUIT/CUIL: formatted only, valid prefix and check digit', () => {
+    for (const ok of ['20-12345678-6', '27-23456789-1', '30-50001091-2', '33-69345023-9']) {
+      expect(isValidCuit(ok)).toBe(true);
+      expect(ids(`CUIT ${ok} del titular`)).toEqual([['cuit', ok]]);
+    }
+    // a computed check digit of 11 maps to 0
+    expect(ids('CUIL 20-10000013-0')).toEqual([['cuit', '20-10000013-0']]);
+    // wrong check digit, a computed 10 (never valid) and a prefix that is not accepted
+    expect(isValidCuit('20-12345678-5')).toBe(false);
+    expect(isValidCuit('20-10000005-9')).toBe(false);
+    expect(isValidCuit('21-12345678-6')).toBe(false);
+    expect(ids('CUIT 20-12345678-5')).toEqual([]);
+    // unformatted 11 digits are not taken as CUIT, and CPF and PIS keep their own detectors
+    expect(ids('cuit=20123456786;')).toEqual([]);
+    expect(ids('CPF 529.982.247-25 ok')).toEqual([['cpf', '529.982.247-25']]);
+    expect(ids('a 20-12345678-60 b')).toEqual([]);
   });
 
   it('e-mail, BR phone and CEP', () => {
