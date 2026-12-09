@@ -69,6 +69,16 @@ export const sourceImportRoutes: FastifyPluginAsyncZod<{ services: Services }> =
   const tags = ['sources'];
   const bodyLimit = services.config.IMPORT_MAX_BYTES;
 
+  /**
+   * Bounds the work of one import before it reaches the parser and the tool generator, which run on
+   * the event loop: 20 000 operations (a 1 MB spec) blocked it for about 1 s, in any format.
+   */
+  function assertOperationLimit(doc: OpenApiDocument): void {
+    const count = operationKeys(doc).length;
+    const max = services.config.IMPORT_MAX_OPERATIONS;
+    if (count > max) throw new ValidationError(msg('import.specTooManyOperations', { count, max }));
+  }
+
   /** YAML in a worker with a timeout: the parser is superlinear and would block every tenant. */
   async function yaml(text: string): Promise<unknown> {
     try {
@@ -127,6 +137,7 @@ export const sourceImportRoutes: FastifyPluginAsyncZod<{ services: Services }> =
         if (result.format !== 'openapi') incoming = rebasePaths(incoming, target.baseUrl);
         warnings.push(...originWarning(result, target.baseUrl));
       }
+      assertOperationLimit(incoming);
       const spec = await asValidation(() => parseSpec(incoming));
       const generated = generateTools(spec, { sourceName });
       const toolByKey = new Map(generated.tools.map((t) => [t.operationKey, t]));
@@ -191,6 +202,7 @@ export const sourceImportRoutes: FastifyPluginAsyncZod<{ services: Services }> =
         await assertAllowedUrls(services, tenantId, [target.baseUrl]);
         let doc = include ? filterOperations(result.openapi, include) : result.openapi;
         if (generatedFormat) doc = rebasePaths(doc, target.baseUrl);
+        assertOperationLimit(doc);
         await asValidation(() => parseSpec(doc));
         added = operationKeys(doc);
         // OpenAPI and Postman URLs stay URLs (re-crawled, drift); everything else is stored converted
@@ -211,6 +223,7 @@ export const sourceImportRoutes: FastifyPluginAsyncZod<{ services: Services }> =
         const selected = include ? filterOperations(result.openapi, include) : result.openapi;
         const incoming = generatedFormat ? rebasePaths(selected, current.baseUrl) : selected;
         const merged = mergeOpenApi(inlineSpec(current), incoming, target.mode);
+        assertOperationLimit(merged.doc);
         await asValidation(() => parseSpec(merged.doc));
         ({ added, replaced, conflicts } = merged);
         const previous = (current.importMeta ?? {}) as JsonObject;

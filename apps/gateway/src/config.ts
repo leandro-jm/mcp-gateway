@@ -72,6 +72,11 @@ export const gatewayConfigSchema = z.object({
   /** Source import (ADR-014): request body limit of the import routes and download limits of URL inputs. */
   IMPORT_MAX_BYTES: envInt(10 * 1024 * 1024),
   IMPORT_FETCH_TIMEOUT_MS: envInt(15_000),
+  /**
+   * Operations one import may carry: reading and generating tools runs on the event loop (about
+   * 50 µs per operation), so an import far above any real API would freeze every tenant.
+   */
+  IMPORT_MAX_OPERATIONS: envInt(5_000),
 
   /** Audit retention (older monthly partitions are dropped). */
   AUDIT_RETENTION_MONTHS: envInt(12),
