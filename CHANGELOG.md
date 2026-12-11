@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - New `ADMIN_UI_URL` variable for the approval link (defaults to `PUBLIC_URL`) and tenant setting `approvals.maxPendingPerSubject` (default 20). Migrations `0027_tool_effect`, `0028_policy_require_approval` and `0029_approvals`.
 
 ### Changed
+- **Behavior change:** an OpenAPI import (preview, new source or merge) is refused above `IMPORT_MAX_OPERATIONS` operations (default 5000). Reading the spec and generating its tools run on the event loop, and a 4 MB JSON spec froze the gateway for every tenant for about 3.5 s; cURL, Postman and HAR imports keep their limit of 500.
 - **Behavior change:** after the upgrade, the crawler reclassifies OpenAPI tools on their next crawl, silently, without disabling them. Tools reclassified as `external`, `destructive` or `financial` (for example `POST /payments` or `POST /emails`) are no longer covered by a generic allow such as `*`. They need an explicit allow, by name, by a pattern with at least three literal characters or by an `effect:` selector. Review your policies with the simulator before upgrading.
 
 ## [0.2.0] - 2026-11-18

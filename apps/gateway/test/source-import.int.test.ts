@@ -58,6 +58,38 @@ curl -X POST ${base}/marcacoes -H 'Content-Type: application/json' --data-raw '{
     expect(maxGap).toBeLessThan(1000);
   });
 
+  it('refuses an import above the operation limit before the parser and the tool generator run', async () => {
+    // 4.5 MB of JSON: parsing it and generating its tools used to block the event loop for ~3.5 s
+    const spec = (ops: number) => {
+      const paths: Record<string, unknown> = {};
+      for (let i = 0; i < ops; i++) paths[`/p${i}`] = { get: { operationId: `o${i}`, summary: 'x' } };
+      return JSON.stringify({ openapi: '3.0.0', info: { title: 'big', version: '1' }, paths });
+    };
+    const max = h.config.IMPORT_MAX_OPERATIONS;
+    let maxGap = 0;
+    let last = performance.now();
+    const ticker = setInterval(() => {
+      const now = performance.now();
+      maxGap = Math.max(maxGap, now - last);
+      last = now;
+    }, 20);
+    try {
+      const preview = await call('POST', '/sources/import/preview', { input: { kind: 'text', text: spec(84_000) } });
+      expect(preview.statusCode).toBe(400);
+      expect(preview.json()).toMatchObject({ error: 'VALIDATION_ERROR', message: `the document has 84000 operations, more than the ${max} one import accepts; split it into smaller documents (by tag, for example)` });
+    } finally {
+      clearInterval(ticker);
+      maxGap = Math.max(maxGap, performance.now() - last);
+    }
+    expect(maxGap).toBeLessThan(1000);
+
+    const imported = await call('POST', '/sources/import', { input: { kind: 'text', text: spec(max + 1) }, target: { kind: 'new', name: 'too-big', baseUrl: up.url } });
+    expect(imported.statusCode).toBe(400);
+    expect((await call('GET', '/sources')).json().total).toBe(0);
+    // the limit itself is accepted
+    expect((await call('POST', '/sources/import/preview', { input: { kind: 'text', text: spec(max) } })).statusCode).toBe(200);
+  });
+
   it('preview converts cURL without saving anything', async () => {
     const r = await call('POST', '/sources/import/preview', { input: { kind: 'text', text: curl(up.url) } });
     expect(r.statusCode, r.body).toBe(200);

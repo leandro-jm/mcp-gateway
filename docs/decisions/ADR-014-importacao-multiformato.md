@@ -38,6 +38,7 @@ Restrições que já valem:
    O download por URL usa o mesmo `fetchSpec`, que sai do crawler para `packages/net`. Assim valem o `outboundFetch`, a allowlist por tenant, a proibição de redirects e os limites de bytes e timeout.
 6. **Limites (T11).**
    - Por import: no máximo 500 operações e 5.000 entradas de HAR.
+   - Uma spec OpenAPI (texto ou URL) aceita até `IMPORT_MAX_OPERATIONS` operações (5.000 por padrão), contadas antes da leitura da spec e da geração das tools. As duas rodam no event loop, a cerca de 50 µs por operação: sem esse teto, um JSON de 4 MB parava o gateway por 3,5 s. O teto vale para o preview, para o import novo e para o resultado de um merge.
    - Os nós dos schemas inferidos ficam limitados, além do `MAX_EXPANDED_NODES` e do `MAX_SCHEMA_NODES` que já existem.
    - O body das rotas de import tem `bodyLimit` próprio (`IMPORT_MAX_BYTES`, 10 MB por padrão, alinhado a `SPEC_MAX_BYTES`).
    - O body dessas rotas não é logado.

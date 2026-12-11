@@ -16,5 +16,5 @@ describe('gateway boot', () => {
     for (const key of ['DATABASE_URL', 'REDIS_URL', 'GATEWAY_MASTER_KEY']) {
       expect(res.stderr).toContain(`${key}: required variable is missing`);
     }
-  });
+  }, 35_000); // a cold tsx boot under a parallel suite can take longer than the 5 s default
 });
