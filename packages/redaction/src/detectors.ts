@@ -53,6 +53,19 @@ export function isValidPis(input: string): boolean {
   return (r === 10 || r === 11 ? 0 : r) === Number(d[10]);
 }
 
+/** Argentine CUIT/CUIL: `XX-XXXXXXXX-X`, a valid prefix and a mod 11 check digit. */
+const CUIT_PREFIXES = new Set(['20', '23', '24', '27', '30', '33', '34']);
+
+export function isValidCuit(input: string): boolean {
+  const d = onlyDigits(input);
+  if (d.length !== 11 || !CUIT_PREFIXES.has(d.slice(0, 2))) return false;
+  const weights = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+  const sum = weights.reduce((acc, w, i) => acc + w * Number(d[i]), 0);
+  const r = 11 - (sum % 11);
+  if (r === 10) return false;
+  return (r === 11 ? 0 : r) === Number(d[10]);
+}
+
 export function luhn(input: string): boolean {
   const d = onlyDigits(input);
   if (d.length < 13 || d.length > 19 || allSame(d)) return false;
@@ -102,6 +115,7 @@ function looksLikeIpv4(s: string): boolean {
 /**
  * Value detectors. Order matters: CPF before PIS (both have 11 digits).
  * Unformatted numbers are only accepted with check-digit validation.
+ * CUIT/CUIL is also 11 digits, so only its formatted form (`XX-XXXXXXXX-X`) is detected.
  */
 export const VALUE_DETECTORS: ValueDetector[] = [
   // The lookbehind only lets a match start at the beginning of a local part, and the domain is
@@ -118,6 +132,7 @@ export const VALUE_DETECTORS: ValueDetector[] = [
     validate: (m) => !looksLikeIpv4(m) && isValidCpf(m),
   },
   { id: 'pis', category: 'documento', pattern: /(?<![\dA-Za-z])(?:\d{3}\.\d{5}\.\d{2}-\d|\d{11})(?![\dA-Za-z])/g, validate: isValidPis },
+  { id: 'cuit', category: 'documento', pattern: /(?<![\dA-Za-z-])\d{2}-\d{8}-\d(?![\dA-Za-z-])/g, validate: isValidCuit },
   { id: 'cartao', category: 'financeiro', pattern: /(?<![\dA-Za-z])(?:\d{4}[ -]?){3}\d{1,7}(?![\dA-Za-z])/g, validate: luhn },
   { id: 'iban', category: 'financeiro', pattern: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/g, validate: isValidIban },
   {
