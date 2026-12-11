@@ -7,6 +7,8 @@ import { outcomeToolEnabled, REPORT_OUTCOME, reportOutcomeTool, type OutcomeHand
 import { artifactResources, artifactTools, callArtifactTool, isArtifactTool } from './artifact-tools';
 import { registerResources, uiResources } from './resources';
 import type { ToolRouter } from '../router';
+import { eventsExtensions, registerEvents } from './events/register';
+import type { EventsService } from './events/service';
 import pkg from '../../package.json' with { type: 'json' };
 
 export const SERVER_INFO = { name: 'mcp-gateway', version: pkg.version };
@@ -16,13 +18,20 @@ export const SERVER_INFO = { name: 'mcp-gateway', version: pkg.version };
  * Gateway-authored texts (artifact tools, effect sentences, errors) use the principal's
  * locale; the virtual server instructions/description are tenant text and stay untouched.
  */
-export function createMcpServer(executor: ToolExecutor, ctx: CallContext, artifacts?: ArtifactService, outcomes?: OutcomeHandler, router?: ToolRouter): Server {
+export function createMcpServer(
+  executor: ToolExecutor,
+  ctx: CallContext,
+  artifacts?: ArtifactService,
+  outcomes?: OutcomeHandler,
+  router?: ToolRouter,
+  events?: EventsService,
+): Server {
   const vs = ctx.virtualServer;
   const locale = ctx.principal.locale;
   const server = new Server(
     { ...SERVER_INFO, ...(vs ? { name: `mcp-gateway/${vs.slug}`, title: vs.name ?? vs.slug } : {}) },
     {
-      capabilities: { tools: { listChanged: true }, resources: {} },
+      capabilities: { tools: { listChanged: true }, resources: {}, ...eventsExtensions(events, ctx) },
       ...((vs?.instructions ?? vs?.description) ? { instructions: (vs.instructions ?? vs.description)! } : {}),
     },
   );
@@ -71,6 +80,7 @@ export function createMcpServer(executor: ToolExecutor, ctx: CallContext, artifa
   });
 
   registerResources(server, [...(artifacts ? [artifactResources(artifacts)] : []), uiResources()], () => ctx);
+  registerEvents(server, events, ctx);
 
   return server;
 }

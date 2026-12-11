@@ -20,6 +20,9 @@ export class Metrics {
   readonly routerDecisions: Counter<'tenant' | 'point' | 'provider' | 'decision' | 'reason'>;
   readonly routerDuration: Histogram<'tenant' | 'point' | 'provider'>;
   readonly approvals: Counter<'tenant' | 'outcome' | 'via'>;
+  readonly eventsDelivered: Counter<'tenant' | 'mode'>;
+  readonly eventStreamsActive: Gauge;
+  readonly eventsLag: Histogram<'mode'>;
   readonly callEventsWritten: Counter;
   readonly callEventsDropped: Counter<'reason'>;
   readonly callEventsBuffer: Gauge;
@@ -104,6 +107,21 @@ export class Metrics {
       name: 'mcp_approvals_total',
       help: 'Calls covered by a require_approval rule, by outcome and approval channel',
       labelNames: ['tenant', 'outcome', 'via'],
+      registers: r,
+    });
+    // MCP events (F22, ADR-032)
+    this.eventsDelivered = new Counter({
+      name: 'mcp_events_delivered_total',
+      help: 'Event occurrences delivered to clients, by delivery mode',
+      labelNames: ['tenant', 'mode'],
+      registers: r,
+    });
+    this.eventStreamsActive = new Gauge({ name: 'mcp_event_streams_active', help: 'Open events/stream requests on this replica', registers: r });
+    this.eventsLag = new Histogram({
+      name: 'mcp_events_lag_seconds',
+      help: 'Time from an occurrence to its delivery',
+      labelNames: ['mode'],
+      buckets: [0.5, 1, 2.5, 5, 10, 30, 60, 120, 300],
       registers: r,
     });
     // tool router (F19, ADR-025)

@@ -45,6 +45,9 @@ O gateway fica entre agentes de IA, que são clientes semiconfiáveis sujeitos a
 | T20 | **Autoaprovação pelo agente** (o agente decide o próprio pedido de aprovação pela Admin API) | Decidir um pedido exige token `session` (login humano na Admin UI); tokens `api` e `oauth` são recusados. Aprovador `role` nunca é o próprio requester. Toda decisão é auditada (ADR-031). | `security/approvals` |
 | T21 | **Replay ou troca da aprovação** (reusar uma aprovação, trocar argumentos depois de aprovar, usar a aprovação de outro sujeito) | A aprovação é presa a tenant, sujeito, tool, versão da tool e hash canônico dos argumentos, é consumida de forma atômica e vale uma execução, com validade curta. O token de confirmação do ADR-022 também inclui o hash dos argumentos, e o nonce de uso único fica no Redis. | `security/approvals`, `ui.test` |
 | T22 | **Aprovação enganosa** (o modelo descreve a ação de um jeito e executa outra) | A tela de aprovação mostra os argumentos reais da chamada (redigidos pelas regras de PII do tenant), a tool e o efeito classificado pelo servidor, nunca um texto do modelo. Tools que sobem de severidade no drift voltam a `disabled`. | `security/approvals`, `register.int` |
+| T23 | **Vazamento entre principais por eventos** (cursor, `approvalId` ou nome de evento de outro sujeito ou tenant) | Eventos de aprovação são sempre filtrados por tenant e `requester_sub` do principal. O cursor carrega hashes de tenant e sujeito e um HMAC com chave derivada da data key do tenant; um cursor alheio ou adulterado é `InvalidParams`. `approvalId` de outro sujeito responde `NotFound`, como um inexistente. O payload nunca leva argumentos, prévia ou nota (ADR-032). | `security/events` |
+| T24 | **Exaustão por streams de eventos** (abrir milhares de `events/stream` ou fazer poll em loop) | Teto de streams por principal e por réplica (`ResourceExhausted`). Uma assinatura pub/sub e um timer por réplica, nunca uma conexão Redis por stream. Poll com balde próprio de rate limit, piso de `nextPollMs` e teto de `maxEvents`. | `security/events`, `events-stream.int` |
+| T25 | **Stream que sobrevive à perda de acesso** (token revogado, usuário desabilitado, tenant suspenso ou eventos desligados) | O stream revalida o token e as settings do tenant a cada heartbeat e termina com `notifications/events/terminated` (`Forbidden`). Desconexão do cliente cancela o handler. | `security/events` |
 
 ## Riscos aceitos
 - Sessões do modo Omni dinâmico ficam em memória (exigem afinidade). Não há risco de confidencialidade, só de disponibilidade, limitada pelos tetos de sessões.
@@ -79,6 +82,9 @@ A revisão de 2026-12 ([docs/security/review-2026-12.md](../security/review-2026
 
 ## Adendo (F21, ADR-031)
 O efeito das tools (`read`, `write`, `external`, `destructive`, `financial`) passa a ser classificado pelo servidor, e a exigência de allow explícito da T7 vale para todo efeito de alto risco, não só para `destructiveHint`. A regra `require_approval` acrescenta aprovação humana fora do cliente e as ameaças T20 a T22, cobertas por `security/approvals`. Ela vem depois da revisão de 2026-12: a escrita no Dry-run e no Playground passa a ser julgada pelo efeito atual dos steps, e uma aprovação humana, como a confirmação do plano, só transforma um `confirm` do gate de risco em allow, sem anular um `deny`.
+
+## Adendo (F22, ADR-032)
+Os eventos MCP (extensão `io.modelcontextprotocol/events`) começam pelos eventos de aprovação, entregues por poll e por stream, e acrescentam as ameaças T23 a T25, cobertas por `security/events`. O modo webhook, que traria de volta a T1 pela URL do assinante, fica fora até a extensão sair de Beta.
 
 ## Consequências
 A suíte `pnpm test:security` (`apps/gateway/test/security`) roda na CI. Qualquer nova saída de rede deve usar `outboundFetch`.

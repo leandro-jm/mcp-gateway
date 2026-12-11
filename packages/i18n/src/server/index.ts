@@ -11,6 +11,7 @@ import { composition } from './composition';
 import { config } from './config';
 import { crawler } from './crawler';
 import { db } from './db';
+import { events } from './events';
 import { importer } from './import';
 import { llm } from './llm';
 import { mcp } from './mcp';
@@ -26,7 +27,7 @@ import { toolgen } from './toolgen';
 
 export type { ResourceName } from './common';
 
-const AREAS = [common, resource, auth, admin, proxy, pii, mcp, policy, composition, toolgen, crawler, db, config, projection, redaction, artifacts, importer, composer, llm, analytics, ui, router, oauth, approval] as const;
+const AREAS = [common, resource, auth, admin, proxy, pii, mcp, policy, composition, toolgen, crawler, db, config, projection, redaction, artifacts, importer, composer, llm, analytics, ui, router, oauth, approval, events] as const;
 
 /** Every backend message key (Admin API, MCP data plane, crawler, pure packages). */
 export type ServerMessageKey = KeysOf<(typeof AREAS)[number]>;

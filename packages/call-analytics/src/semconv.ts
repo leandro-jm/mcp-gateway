@@ -60,11 +60,14 @@ const METHOD_BY_KIND: Record<CallEvent['kind'], string> = {
   artifact: 'tools/call',
   list: 'tools/list',
   outcome: 'tools/call',
+  event: 'events',
 };
 
 /** Root span name: `{mcp.method.name} {target}`, as the MCP conventions suggest. */
 export function spanName(ev: Pick<CallEvent, 'kind' | 'toolName'>): string {
   const method = METHOD_BY_KIND[ev.kind];
+  // events requests are named by their own method (`events/poll`)
+  if (ev.kind === 'event') return ev.toolName;
   return ev.kind === 'list' ? method : `${method} ${ev.toolName}`;
 }
 

@@ -1,5 +1,5 @@
 import type { ApprovalInfo } from '@mcp-gateway/call-analytics';
-import { decryptJson, encryptJson, GatewayError, readApprovalSettings } from '@mcp-gateway/core';
+import { decryptJson, encryptJson, GatewayError, readApprovalSettings, readEventSettings } from '@mcp-gateway/core';
 import type { ApprovalBinding, ApprovalRequest, ApprovalsRepo, Keyring } from '@mcp-gateway/db';
 import { msg, type ServerMessage } from '@mcp-gateway/i18n/server';
 import type { ApprovalObligation } from '@mcp-gateway/policy';
@@ -8,6 +8,8 @@ import type { Logger } from '../logger';
 import type { PiiService } from '../proxy/pii';
 import type { SnapshotTool } from '../registry/snapshot';
 import type { CallContext } from '../proxy/executor';
+import { APPROVAL_EVENT } from '../mcp/events/approvals';
+import { EVENTS_EXTENSION } from '../mcp/events/protocol';
 
 /** Largest argument preview kept for the approver (bytes of JSON, ADR-031). */
 export const APPROVAL_PREVIEW_MAX_BYTES = 8 * 1024;
@@ -66,6 +68,14 @@ export function approverLabel(o: Pick<ApprovalObligation, 'approver' | 'role'>):
 const previewAad = (tenantId: string, id: string) => `approval:${tenantId}:${id}`;
 
 /**
+ * The client can wait for the decision on the approval event instead of retrying (ADR-032): a
+ * 2026-07-28 client that declared the events extension, in a tenant that publishes events.
+ */
+export function canSubscribeToApprovals(ctx: CallContext): boolean {
+  return ctx.client?.era === 'modern' && ctx.client.extensions.includes(EVENTS_EXTENSION) && readEventSettings(ctx.snapshot.tenant.settings).enabled;
+}
+
+/**
  * Human approval of calls covered by a `require_approval` rule (ADR-031 §4): checked after the
  * policy allowed the call and before any upstream byte.
  */
@@ -105,12 +115,12 @@ export class ApprovalService {
     const latest = await this.deps.repo.latest(ctx.tenantId, binding);
     if (latest) {
       const expired = latest.status === 'expired' || latest.expiresAt.getTime() <= now;
-      if (latest.status === 'pending' && !expired) throw this.pending(latest, label, 'approval.stillPending');
+      if (latest.status === 'pending' && !expired) throw this.pending(latest, label, 'approval.stillPending', canSubscribeToApprovals(ctx));
       if (latest.status === 'approved' && !expired) {
         // decided between the consume above and this read: take it now
         const late = await this.deps.repo.consume(ctx.tenantId, binding, callId);
         if (late) return { via: 'queue', requestId: late.id };
-        throw this.pending(latest, label, 'approval.stillPending');
+        throw this.pending(latest, label, 'approval.stillPending', canSubscribeToApprovals(ctx));
       }
       // a rejection or an expiry is reported once; the next identical call opens a new request
       await this.deps.repo.acknowledge(ctx.tenantId, latest.id);
@@ -139,14 +149,17 @@ export class ApprovalService {
       expiresAt: new Date(now + obligation.ttlSec * 1000),
     });
     await this.storePreview(ctx, tool, request.id, args);
-    throw this.pending(request, label, 'approval.required');
+    throw this.pending(request, label, 'approval.required', canSubscribeToApprovals(ctx));
   }
 
-  private pending(r: ApprovalRequest, tool: string, key: 'approval.required' | 'approval.stillPending'): ApprovalRequired {
+  private pending(r: ApprovalRequest, tool: string, key: 'approval.required' | 'approval.stillPending', subscribable = false): ApprovalRequired {
     const url = this.urlOf(r.id);
     const expiresAt = r.expiresAt.toISOString();
     const approver = approverLabel({ approver: r.approverKind, role: r.approverRole ?? undefined });
-    return new ApprovalRequired(msg(key, { tool, url, expiresAt, approver }), { required: true, outcome: 'pending', requestId: r.id }, { approvalId: r.id, url, expiresAt });
+    const text = msg(key, { tool, url, expiresAt, approver });
+    const message = subscribable ? msg('approval.withEventHint', { message: text, hint: msg('approval.eventHint', { event: APPROVAL_EVENT, approvalId: r.id }) }) : text;
+    const subscribe = subscribable ? { subscribe: { event: APPROVAL_EVENT, arguments: { approvalId: r.id } } } : {};
+    return new ApprovalRequired(message, { required: true, outcome: 'pending', requestId: r.id }, { approvalId: r.id, url, expiresAt, ...subscribe });
   }
 
   urlOf(id: string): string {

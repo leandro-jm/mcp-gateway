@@ -3,6 +3,8 @@ import { defineMessages } from '../messages';
 /** Human approval of calls covered by a `require_approval` rule (ADR-031). */
 export const approval = defineMessages('approval', {
   en: {
+    'approval.withEventHint': '{message} {hint}',
+    'approval.eventHint': 'Instead of calling again to check, you can subscribe to the {event} event with approvalId {approvalId} to learn when it is decided.',
     'approval.required':
       '{tool} needs human approval and was not executed. Ask {approver} to review and approve it at {url} (valid until {expiresAt}), then call the tool again with exactly the same arguments.',
     'approval.stillPending':
@@ -18,6 +20,8 @@ export const approval = defineMessages('approval', {
     'approval.approverRole': 'someone with the {role} role',
   },
   'pt-BR': {
+    'approval.withEventHint': '{message} {hint}',
+    'approval.eventHint': 'Em vez de chamar de novo para conferir, você pode assinar o evento {event} com approvalId {approvalId} para saber quando ele for decidido.',
     'approval.required':
       '{tool} precisa de aprovação humana e não foi executada. Peça a {approver} que revise e aprove em {url} (válido até {expiresAt}) e depois chame a tool de novo com exatamente os mesmos argumentos.',
     'approval.stillPending':
@@ -33,6 +37,8 @@ export const approval = defineMessages('approval', {
     'approval.approverRole': 'alguém com o papel {role}',
   },
   es: {
+    'approval.withEventHint': '{message} {hint}',
+    'approval.eventHint': 'En lugar de llamar de nuevo para comprobar, puede suscribirse al evento {event} con approvalId {approvalId} para saber cuándo se decide.',
     'approval.required':
       '{tool} necesita aprobación humana y no se ejecutó. Pida a {approver} que la revise y apruebe en {url} (válido hasta {expiresAt}) y luego llame a la herramienta de nuevo con exactamente los mismos argumentos.',
     'approval.stillPending':

@@ -16,6 +16,7 @@ const PURE_PACKAGES = [
   'packages/call-analytics',
   'packages/tool-router',
   'packages/oauth',
+  'packages/events',
 ];
 
 const IO_MODULES = [
@@ -72,7 +73,7 @@ export default tseslint.config(
   },
   {
     // exemplos de uso imprimem no terminal
-    files: ['examples/**/*.ts'],
+    files: ['examples/**/*.ts', 'perf/**/*.ts'],
     rules: { 'no-console': 'off' },
   },
   {

@@ -57,6 +57,7 @@ Copie [`docker/prod.env.example`](../docker/prod.env.example) para `.env` (ou ca
 | `OAUTH_DCR_ENABLED` | não | Autorregistro de apps (RFC 7591) sem documento de metadados. Padrão `true`. Com `false`, só apps com CIMD conectam. |
 | `OAUTH_ACCESS_TTL_MINUTES`, `OAUTH_REFRESH_TTL_DAYS` | não | Validade do token de acesso (60) e do refresh token (30 dias). Um tenant só pode encurtar. |
 | `TOOL_ROUTER_ENABLED` | não | Habilita o roteador de tools com modelos de decisão (ADR-025); cada tenant ainda liga o seu em Configurações. **Padrão `false`.** Guia em `docs/tool-router/guia.md`. |
+| `EVENTS_MAX_STREAMS_PER_REPLICA` | não | Teto de `events/stream` abertos por réplica (ADR-032); cada tenant também limita por usuário em Configurações. Padrão 2000. |
 | `DEBUG_CAPTURE_ENABLED` | não | Habilita a captura de debug de payloads (cifrada, 24 h, só `gateway-admin`). **Padrão `false`.** Exige S3. |
 | `DEBUG_CAPTURE_MAX_MINUTES`, `DEBUG_CAPTURE_RETENTION_HOURS` | não | Duração máxima de uma captura (60) e retenção dos itens (24). |
 | `ADMIN_UI_URL` | não | URL pública da Admin UI, usada nos links de aprovação humana devolvidos ao agente (ADR-031). Sem ela, vale `PUBLIC_URL`. |
@@ -120,6 +121,8 @@ mcp-admin.empresa.com {
 }
 ```
 Respostas MCP são JSON (stateless) e o modo Omni dinâmico usa SSE. Caddy e Traefik já fazem streaming sem buffer. No nginx, use `proxy_buffering off`. Com **várias réplicas** do gateway, o modo Omni dinâmico exige afinidade por `mcp-session-id` (ADR-009). O modo padrão não exige.
+
+Com os eventos MCP ligados num tenant (ADR-032), `events/stream` mantém um POST aberto em SSE, com um heartbeat a cada 30 s por padrão (máximo de 60 s). O timeout de idle de qualquer proxy ou balanceador na frente do gateway precisa ser maior que o heartbeat, e esses streams não precisam de afinidade. No nginx, além de `proxy_buffering off`, use `proxy_read_timeout` de pelo menos 90 s.
 
 ## 7. Primeiro admin, tenant e source
 **Pela Admin UI (recomendado, ADR-024)**

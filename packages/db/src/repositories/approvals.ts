@@ -204,3 +204,77 @@ export class ApprovalMaintenance {
     return rows.length;
   }
 }
+
+/** Longest validity of an approval request (`APPROVAL_TTL.max` of the policy conditions, ADR-031). */
+export const APPROVAL_MAX_TTL_MS = 86_400_000;
+
+/** Kind of an approval occurrence within its row: the decision always comes before the expiry. */
+export const APPROVAL_EVENT_KIND = { decided: 0, expired: 1 } as const;
+
+/** One change of an approval request as seen by its requester (ADR-032 §3), derived from the row. */
+export interface ApprovalOccurrence {
+  approvalId: string;
+  kind: (typeof APPROVAL_EVENT_KIND)[keyof typeof APPROVAL_EVENT_KIND];
+  /** When it happened: `decided_at` for a decision, `expires_at` for an expiry. */
+  at: Date;
+  status: 'approved' | 'rejected' | 'expired';
+  toolName: string;
+  decidedAt: Date | null;
+  expiresAt: Date;
+}
+
+export interface ApprovalOccurrenceQuery {
+  requesterSub: string;
+  /** Exclusive start position `(at, id, kind)`. */
+  after: { at: Date; id: string; kind: number };
+  /** Inclusive upper instant (the read horizon). */
+  upTo: Date;
+  limit: number;
+  approvalId?: string;
+}
+
+/**
+ * Approval decisions and expiries of one requester, in `(at, id, kind)` order (ADR-032 §3). No
+ * new column: a decision is `decided_at`; an expiry is `expires_at` of a request that was neither
+ * rejected nor consumed, visible as soon as it passes, before the maintenance job marks it. Both
+ * instants are fixed once written, so the same row always yields the same occurrences.
+ */
+export class ApprovalEventsRepo {
+  constructor(private readonly db: Db) {}
+
+  async since(tenantId: string, q: ApprovalOccurrenceQuery): Promise<ApprovalOccurrence[]> {
+    const from = q.after.at.toISOString();
+    const upTo = q.upTo.toISOString();
+    // every occurrence of a request happens within its validity: this bound uses (tenant_id, created_at)
+    const created = new Date(q.after.at.getTime() - APPROVAL_MAX_TTL_MS - 60_000).toISOString();
+    const only = q.approvalId ? sql` AND id = ${q.approvalId}::uuid` : sql``;
+    const scope = sql`tenant_id = ${tenantId}::uuid AND requester_sub = ${q.requesterSub} AND created_at > ${created}::timestamptz${only}`;
+    const res = await this.db.execute<{ id: string; kind: number; at: string | Date; status: string; tool_name: string; decided_at: string | Date | null; expires_at: string | Date }>(sql`
+      SELECT * FROM (
+        SELECT id, ${APPROVAL_EVENT_KIND.decided}::int AS kind, decided_at AS at,
+               CASE WHEN status = 'rejected' THEN 'rejected' ELSE 'approved' END AS status,
+               tool_name, decided_at, expires_at
+          FROM approval_requests
+         WHERE ${scope} AND decided_at IS NOT NULL AND decided_at >= ${from}::timestamptz AND decided_at <= ${upTo}::timestamptz
+        UNION ALL
+        SELECT id, ${APPROVAL_EVENT_KIND.expired}::int AS kind, expires_at AS at, 'expired' AS status,
+               tool_name, decided_at, expires_at
+          FROM approval_requests
+         WHERE ${scope} AND status IN ('pending', 'approved', 'expired')
+           AND expires_at >= ${from}::timestamptz AND expires_at <= ${upTo}::timestamptz
+      ) ev
+      WHERE (ev.at, ev.id, ev.kind) > (${from}::timestamptz, ${q.after.id}::uuid, ${q.after.kind}::int)
+      ORDER BY ev.at, ev.id, ev.kind
+      LIMIT ${Math.max(1, Math.min(q.limit, 1000))}`);
+    const date = (v: string | Date) => (v instanceof Date ? v : new Date(v));
+    return res.rows.map((r) => ({
+      approvalId: r.id,
+      kind: r.kind === APPROVAL_EVENT_KIND.expired ? APPROVAL_EVENT_KIND.expired : APPROVAL_EVENT_KIND.decided,
+      at: date(r.at),
+      status: r.status as ApprovalOccurrence['status'],
+      toolName: r.tool_name,
+      decidedAt: r.decided_at === null ? null : date(r.decided_at),
+      expiresAt: date(r.expires_at),
+    }));
+  }
+}

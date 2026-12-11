@@ -18,6 +18,7 @@ import { outcomeHandler, parseOutcome, reportOutcome } from './outcomes';
 import { createMcpServer } from './server';
 import { INTENT_HEADER, intentOf, withHeaderTrace } from './call-context';
 import { classify, McpSurface } from './surface';
+import { isStreamRequest } from './events/protocol';
 import { clientInfoOf, isStatelessSessionId, issueSessionId, parseSessionId, type AgentInfo } from './session-id';
 
 export interface McpRouteDeps {
@@ -35,10 +36,20 @@ interface Surfaces {
 }
 
 function createSurfaces(deps: McpRouteDeps): Surfaces {
-  const omniDeps = { executor: deps.executor, search: deps.search, artifacts: deps.services.artifacts, outcomes: outcomeHandler(deps.services), router: deps.services.router };
+  const omniDeps = {
+    executor: deps.executor,
+    search: deps.search,
+    artifacts: deps.services.artifacts,
+    outcomes: outcomeHandler(deps.services),
+    router: deps.services.router,
+    events: deps.services.events,
+  };
   return {
-    native: new McpSurface((ctx) => createMcpServer(deps.executor, ctx, deps.services.artifacts, outcomeHandler(deps.services), deps.services.router)),
-    omni: new McpSurface((ctx) => createOmniServer(omniDeps, () => ctx, { dynamic: false, discovered: new Set() })),
+    native: new McpSurface(
+      (ctx) => createMcpServer(deps.executor, ctx, deps.services.artifacts, outcomeHandler(deps.services), deps.services.router, deps.services.events),
+      { streams: isStreamRequest },
+    ),
+    omni: new McpSurface((ctx) => createOmniServer(omniDeps, () => ctx, { dynamic: false, discovered: new Set() }), { streams: isStreamRequest }),
     observability: new McpSurface((ctx) => createObservabilityServer(deps.services, ctx)),
   };
 }
@@ -195,7 +206,7 @@ async function handleMcpPost(
 ) {
   const ctx = resolved ?? (await contextOrReply(deps, req, reply, serverSlug));
   if (!ctx) return reply;
-  await surfaces.native.serve(req, reply, ctx, await classify(req), () => maybeIssueSessionId(ctx, req, reply));
+  await surfaces.native.serve(req, reply, ctx, await classify(req, reply), () => maybeIssueSessionId(ctx, req, reply));
   return reply;
 }
 
@@ -254,7 +265,7 @@ async function handleOmni(
 
   if (req.method !== 'POST') return localizedError(req, reply, 400, -32000, msg('mcp.sessionIdRequired'));
 
-  const cls = await classify(req);
+  const cls = await classify(req, reply);
   // Dynamic sessions (list_changed on the GET stream) exist only for 2025-era clients (ADR-021).
   if (cls.legacy && wantsDynamic(req)) {
     const omniDeps = { executor: deps.executor, search: deps.search, artifacts: deps.services.artifacts, outcomes: outcomeHandler(deps.services), router: deps.services.router };
@@ -284,12 +295,16 @@ async function handleObservability(deps: McpRouteDeps, surfaces: Surfaces, req: 
     return localizedError(req, reply, 403, -32003, msg('mcp.obsForbidden'));
   }
   const ctx = withEndpoint(resolved, 'observability');
-  await surfaces.observability.serve(req, reply, ctx, await classify(req), () => maybeIssueSessionId(ctx, req, reply));
+  await surfaces.observability.serve(req, reply, ctx, await classify(req, reply), () => maybeIssueSessionId(ctx, req, reply));
   return reply;
 }
 
 export async function mcpRoutes(app: FastifyInstance, deps: McpRouteDeps): Promise<void> {
   const surfaces = createSurfaces(deps);
+  // open event streams end with their final frame before the HTTP server waits on connections (ADR-032 §5)
+  app.addHook('preClose', async () => {
+    await deps.services.events.streams?.close();
+  });
   app.addHook('onClose', async () => {
     await Promise.all([surfaces.native.close(), surfaces.omni.close(), surfaces.observability.close()]);
   });

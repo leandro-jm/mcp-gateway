@@ -269,3 +269,23 @@ export function readApprovalSettings(settings: unknown): ApprovalSettings {
   const parsed = approvalSettingsSchema.safeParse((settings as { approvals?: unknown } | null)?.approvals ?? {});
   return parsed.success ? parsed.data : approvalSettingsSchema.parse({});
 }
+
+/**
+ * MCP events (F22, ADR-032): off by default. When off, the extension is neither advertised nor
+ * served. `pollIntervalMs` is the recommended `nextPollMs`; the stream caps guard each replica.
+ */
+export const eventSettingsSchema = z.object({
+  enabled: z.boolean().default(false),
+  pollIntervalMs: z.number().int().min(1_000).max(300_000).default(5_000),
+  /** `events/poll` requests per subject per minute (a bucket apart from the tool rate limits). */
+  pollsPerMinute: z.number().int().min(1).max(600).default(120),
+  maxStreamsPerSubject: z.number().int().min(1).max(50).default(5),
+});
+
+export type EventSettings = z.output<typeof eventSettingsSchema>;
+
+/** Invalid settings read as the defaults, so a bad section switches events off. */
+export function readEventSettings(settings: unknown): EventSettings {
+  const parsed = eventSettingsSchema.safeParse((settings as { events?: unknown } | null)?.events ?? {});
+  return parsed.success ? parsed.data : eventSettingsSchema.parse({});
+}

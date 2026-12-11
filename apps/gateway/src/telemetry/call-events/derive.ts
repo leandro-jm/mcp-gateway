@@ -53,6 +53,9 @@ export function recordCallMetrics(metrics: Metrics, ev: CallEvent): void {
     const saved = ev.meta.fullCatalogTokens - ev.catalogTokens;
     if (saved > 0) metrics.tokensSaved.inc({ tenant, mechanism: ev.viaOmni ? 'omni' : 'shortlist' }, saved);
   }
+  if (ev.kind === 'event' && ev.meta?.events?.delivered && ev.meta.events.mode !== 'list') {
+    metrics.eventsDelivered.inc({ tenant, mode: ev.meta.events.mode }, ev.meta.events.delivered);
+  }
   for (const d of ev.plugins ?? []) {
     const point = d.point ?? 'unknown';
     const provider = d.provider ?? 'none';

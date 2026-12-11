@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readOAuthSettings, readToolRouterSettings, readTrafficSettings, readWebhooks } from './tenant-settings';
+import { readEventSettings, readOAuthSettings, readToolRouterSettings, readTrafficSettings, readWebhooks } from './tenant-settings';
 
 describe('tenant settings', () => {
   it('applies traffic defaults', () => {
@@ -57,5 +57,11 @@ describe('oauth settings (F20.4)', () => {
     expect(readOAuthSettings({ oauth: { enabled: true, clients: 'everyone' } }).enabled).toBe(false);
     expect(readOAuthSettings({ oauth: { enabled: true, accessTtlMinutes: 0 } }).enabled).toBe(false);
     expect(readOAuthSettings({ oauth: { enabled: 'yes' } }).enabled).toBe(false);
+  });
+
+  it('events are off by default and an invalid section reads as off (F22, ADR-032)', () => {
+    expect(readEventSettings({})).toEqual({ enabled: false, pollIntervalMs: 5_000, pollsPerMinute: 120, maxStreamsPerSubject: 5 });
+    expect(readEventSettings({ events: { enabled: true, pollIntervalMs: 2_000 } })).toMatchObject({ enabled: true, pollIntervalMs: 2_000 });
+    expect(readEventSettings({ events: { enabled: true, pollIntervalMs: 10 } }).enabled).toBe(false);
   });
 });

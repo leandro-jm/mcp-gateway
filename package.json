@@ -29,7 +29,7 @@
   "scripts": {
     "check": "pnpm lint && pnpm typecheck",
     "lint": "eslint .",
-    "typecheck": "pnpm -r --parallel typecheck && tsc -p examples",
+    "typecheck": "pnpm -r --parallel typecheck && tsc -p examples && tsc -p perf/events",
     "format": "prettier --write .",
     "test": "vitest run --project unit",
     "test:int": "vitest run --project integration",

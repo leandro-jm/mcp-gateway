@@ -2,6 +2,7 @@ import {
   approvalSettingsSchema,
   artifactSettingsSchema,
   compositionSettingsSchema,
+  eventSettingsSchema,
   Forbidden,
   isSafeRegex,
   MAX_PATTERN_LENGTH,
@@ -40,6 +41,7 @@ function validateSettings(settings: Record<string, unknown> | undefined): void {
     ['composition', compositionSettingsSchema, settings.composition ?? {}],
     ['artifacts', artifactSettingsSchema, settings.artifacts ?? {}],
     ['approvals', approvalSettingsSchema, settings.approvals ?? {}],
+    ['events', eventSettingsSchema, settings.events ?? {}],
   ];
   const issues = sections.flatMap(([name, schema, value]) => {
     const r = schema.safeParse(value);
