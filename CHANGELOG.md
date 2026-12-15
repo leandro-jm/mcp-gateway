@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- A held call's result carries the approval state in `_meta["io.github.leandro-jm.mcp-gateway/approval"]` (`status`, `approvalId`, `url`, `expiresAt`, `subscribe`), so chat hosts can render it without parsing the model-facing text (ADR-031 addendum).
 - New `cuit` value detector (category `documento`) for Argentine CUIT and CUIL numbers in the formatted form `XX-XXXXXXXX-X`, with prefix and check digit validation.
 - Server-side tool effect and human approval (ADR-031).
   - Every tool has an effect, `read`, `write`, `external`, `destructive` or `financial`. The crawler classifies it from the `x-mcp-effect` extension, the HTTP method and verbs in the operation id and path (en, pt, es); owners may raise it and admins may also lower it. The MCP annotations clients see are derived from it, and policies select it with `effect:<effect>`. A drift that raises the effect disables the tool.

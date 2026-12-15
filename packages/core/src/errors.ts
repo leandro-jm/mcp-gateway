@@ -35,6 +35,8 @@ export interface McpErrorShape {
 export interface McpToolErrorResult {
   isError: true;
   content: Array<{ type: 'text'; text: string }>;
+  /** Client-facing data the model does not need (e.g. the approval state, ADR-031). */
+  _meta?: Record<string, unknown>;
 }
 
 export abstract class GatewayError extends Error {

@@ -3,6 +3,7 @@ import { startFakeUpstream, type FakeUpstream } from '@mcp-gateway/testkit';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { APPROVAL_META_KEY } from '../src/approvals/service';
 import { CALL_ID_META } from '../src/proxy/executor';
 import { errorPayload } from '../src/proxy/result';
 import { startHarness, type Harness } from './harness';
@@ -23,6 +24,7 @@ describe('human approval in the data plane (F21.5, ADR-031)', () => {
     h.app.inject({ method: method as 'GET', url: `/admin/v1${url}`, headers: { authorization: `Bearer ${admin}`, 'x-tenant': 'acme' }, ...(body ? { payload: body as object } : {}) });
   const del = (c: Client, id: string) => c.callTool({ name: 'rh_marcacao_delete', arguments: { id } });
   const details = (r: CallResult) => errorPayload(r as never).details as { status: string; approvalId?: string; url?: string; expiresAt?: string };
+  const metaOf = (r: CallResult) => (r._meta as Record<string, unknown> | undefined)?.[APPROVAL_META_KEY];
   const callIdOf = (r: CallResult) => (r._meta as Record<string, string>)[CALL_ID_META]!;
   const approve = (id: string, by = 'user-1') => h.services.repos.approvals.decide(seeded.tenantId, id, { status: 'approved', decidedBy: by, note: null });
   const marcacao = (i: number) => up.data.marcacoes[i]!.id;
@@ -57,6 +59,8 @@ describe('human approval in the data plane (F21.5, ADR-031)', () => {
     const text = (first.content as Array<{ text: string }>)[0]!.text;
     expect(text).toContain(pending.url);
     expect(text).toContain('the same arguments');
+    // the client host reads the same state from `_meta`, without parsing the model's text
+    expect(metaOf(first)).toEqual({ status: 'pending', approvalId: pending.approvalId, url: pending.url, expiresAt: pending.expiresAt });
 
     // repeating before the decision reuses the same request
     expect(details(await del(agent, marcacao(0)))).toMatchObject({ status: 'pending', approvalId: pending.approvalId });
@@ -105,6 +109,7 @@ describe('human approval in the data plane (F21.5, ADR-031)', () => {
     await h.services.repos.approvals.decide(seeded.tenantId, first.approvalId!, { status: 'rejected', decidedBy: 'user-1', note: 'no' });
     const rejected = await del(agent, id);
     expect(details(rejected)).toMatchObject({ status: 'rejected', approvalId: first.approvalId });
+    expect(metaOf(rejected)).toEqual({ status: 'rejected', approvalId: first.approvalId });
     const second = details(await del(agent, id));
     expect(second.status).toBe('pending');
     expect(second.approvalId).not.toBe(first.approvalId);
@@ -121,6 +126,7 @@ describe('human approval in the data plane (F21.5, ADR-031)', () => {
     clients.push(bot);
     const r = await del(bot, marcacao(3));
     expect(details(r)).toEqual({ status: 'unavailable' });
+    expect(metaOf(r)).toEqual({ status: 'unavailable' });
     expect((await h.services.repos.approvals.list(seeded.tenantId, { requesterSub: 'svc-bot' })).length).toBe(0);
 
     const rule = await adminCall('POST', '/policies', {

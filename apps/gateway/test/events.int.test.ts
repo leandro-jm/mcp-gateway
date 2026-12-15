@@ -3,6 +3,7 @@ import { startFakeUpstream, type FakeUpstream } from '@mcp-gateway/testkit';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { APPROVAL_META_KEY } from '../src/approvals/service';
 import { errorPayload } from '../src/proxy/result';
 import { APPROVAL_EVENT } from '../src/mcp/events/approvals';
 import { EVENTS_EXTENSION } from '../src/mcp/events/protocol';
@@ -186,7 +187,10 @@ describe('MCP events: events/list and events/poll (F22.4, ADR-032)', () => {
     const call = async (capabilities: Record<string, unknown>) => {
       const c = await modernMcpClient(base, hinted, '/mcp', { capabilities: capabilities as never });
       try {
-        return errorPayload((await c.callTool({ name: 'rh_marcacao_delete', arguments: { id: up.data.marcacoes[0]!.id } })) as never);
+        const r = await c.callTool({ name: 'rh_marcacao_delete', arguments: { id: up.data.marcacoes[0]!.id } });
+        // the 2026-07-28 client gets the same state in `_meta` (ADR-031 §4)
+        expect((r._meta as Record<string, unknown> | undefined)?.[APPROVAL_META_KEY]).toEqual(errorPayload(r as never).details);
+        return errorPayload(r as never);
       } finally {
         await c.close();
       }

@@ -102,6 +102,13 @@ Sem nenhum dos dois:
   - Há um teto de pedidos pendentes por sujeito (setting `approvals.maxPendingPerSubject`, padrão 20).
 - **Pedido rejeitado ou expirado com o mesmo vínculo:** gera mensagem própria. A próxima chamada abre um pedido novo.
 
+**Estado para o cliente (adendo 2026-12):**
+- Todo erro `APPROVAL_REQUIRED` leva o estado também em `_meta["io.github.leandro-jm.mcp-gateway/approval"]`: `{ status, approvalId?, url?, expiresAt?, subscribe? }`. É o mesmo objeto de `details` no texto do erro.
+  - `status` vale `pending`, `rejected`, `expired` ou `unavailable`.
+  - `subscribe` só aparece quando o cliente pode esperar a decisão pelo evento do ADR-032.
+- **Motivo:** um host de chat precisa mostrar o cartão de aprovação (link, validade, "tentar de novo") sem interpretar o texto que o modelo lê, que é localizado e pode mudar. O `_meta` não entra no contexto do modelo, como no ADR-022.
+- **Contrato:** a chave e os campos são estáveis. Campos novos só entram como opcionais. Nunca há argumentos, prévia ou nota de decisão.
+
 **Compostas:**
 - Se algum passo **pode** exigir aprovação (avaliação em modo `list`), a obrigação sobe para a composta, presa aos argumentos dela, com o aprovador mais estrito.
 - Os passos rodam com a aprovação concedida.

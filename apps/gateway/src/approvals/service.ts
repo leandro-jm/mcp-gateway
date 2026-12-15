@@ -1,5 +1,6 @@
 import type { ApprovalInfo } from '@mcp-gateway/call-analytics';
-import { decryptJson, encryptJson, GatewayError, readApprovalSettings, readEventSettings } from '@mcp-gateway/core';
+import { decryptJson, encryptJson, GatewayError, readApprovalSettings, readEventSettings, type McpToolErrorResult } from '@mcp-gateway/core';
+import type { Locale } from '@mcp-gateway/i18n';
 import type { ApprovalBinding, ApprovalRequest, ApprovalsRepo, Keyring } from '@mcp-gateway/db';
 import { msg, type ServerMessage } from '@mcp-gateway/i18n/server';
 import type { ApprovalObligation } from '@mcp-gateway/policy';
@@ -20,6 +21,22 @@ export type ApprovalOutcome = ApprovalInfo['outcome'];
 export type ApprovalVia = NonNullable<ApprovalInfo['via']>;
 
 /**
+ * `_meta` key of a held call's result: the approval state for the client host (status,
+ * approvalId, url, expiresAt, subscribe), so a chat UI renders it without parsing the text the
+ * model reads. Same object as `details` in the text payload; never arguments or preview.
+ */
+export const APPROVAL_META_KEY = 'io.github.leandro-jm.mcp-gateway/approval';
+
+/** Approval state a client reads from `_meta[APPROVAL_META_KEY]`. */
+export interface ApprovalMeta {
+  status: ApprovalOutcome;
+  approvalId?: string;
+  url?: string;
+  expiresAt?: string;
+  subscribe?: { event: string; arguments: { approvalId: string } };
+}
+
+/**
  * The call needs a human approval that it does not have yet (pending, rejected, expired or not
  * possible at all). Delivered as a tool error, so the agent can tell the user what to do.
  */
@@ -30,9 +47,13 @@ export class ApprovalRequired extends GatewayError {
   constructor(
     message: ServerMessage,
     readonly info: ApprovalEventInfo,
-    details?: Record<string, unknown>,
+    details?: Omit<ApprovalMeta, 'status'>,
   ) {
     super(message, { status: info.outcome, ...details });
+  }
+
+  override toToolResult(locale?: Locale): McpToolErrorResult {
+    return { ...super.toToolResult(locale), _meta: { [APPROVAL_META_KEY]: this.details as ApprovalMeta } };
   }
 }
 
