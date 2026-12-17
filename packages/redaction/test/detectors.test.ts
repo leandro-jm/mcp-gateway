@@ -182,6 +182,12 @@ describe('field-name detectors', () => {
     (f) => expect(detectFieldName(f)).toBeUndefined(),
   );
 
+  it('CUIT/CUIL field names are recognised, so a value under them is redacted', () => {
+    expect(detectFieldName('cuit')?.id).toBe('cuit');
+    expect(detectFieldName('CUIL')?.id).toBe('cuit');
+    expect(detectFieldName('cuit_titular')?.id).toBe('cuit');
+  });
+
   it('configurable synonyms', () => {
     const dets = withSynonyms({ salario: ['valorBruto'], matricula: ['matricula'] });
     expect(detectFieldName('valor_bruto', dets)?.id).toBe('salario');

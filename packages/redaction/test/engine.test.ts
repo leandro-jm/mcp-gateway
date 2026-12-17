@@ -130,6 +130,16 @@ describe('strategies', () => {
     ...extra,
   });
 
+  it('mask keeps the shape of a CUIT, like the other documents', () => {
+    const r = redact({ cuit: '20-12345678-6' }, { direction: 'response', rules: [rule('cuit', 'mask')], key }).value;
+    expect(r.cuit).toBe('**-****5678-*');
+  });
+
+  it('an unformatted CUIT under a cuit or cuil field is redacted', () => {
+    const r = redact({ cuit: 20123456786, cuil: '20123456786' }, { direction: 'response', rules: [], key }).value;
+    expect(r).toEqual({ cuit: '**-****5678-*', cuil: '**-****5678-*' });
+  });
+
   it('hash is deterministic (allows correlation) and does not reveal the value', () => {
     const opts = { direction: 'response' as const, rules: [rule('cpf', 'hash')], key };
     const a = redact([{ cpf: '529.982.247-25' }, { cpf: '529.982.247-25' }], opts).value;

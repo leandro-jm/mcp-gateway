@@ -162,6 +162,7 @@ export const FIELD_DETECTORS: FieldDetector[] = [
   { id: 'cpf', category: 'documento', synonyms: ['cpf', 'nr_cpf', 'num_cpf'] },
   { id: 'cnpj', category: 'documento', synonyms: ['cnpj'] },
   { id: 'pis', category: 'documento', synonyms: ['pis', 'nis', 'pasep', 'pis_pasep', 'nit'] },
+  { id: 'cuit', category: 'documento', synonyms: ['cuit', 'cuil', 'cuit_cuil'] },
   { id: 'rg', category: 'documento', synonyms: ['rg', 'identidade', 'registro_geral'] },
   { id: 'cnh', category: 'documento', synonyms: ['cnh', 'carteira_motorista', 'habilitacao'] },
   { id: 'passaporte', category: 'documento', synonyms: ['passaporte', 'passport'] },

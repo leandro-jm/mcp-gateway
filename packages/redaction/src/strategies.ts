@@ -22,6 +22,10 @@ export function maskValue(detector: string, value: string): string {
       const d = digitsOnly(value);
       return `***.${d.slice(3, 8)}.**-*`;
     }
+    case 'cuit': {
+      const d = digitsOnly(value);
+      return `**-****${d.slice(6, 10)}-*`;
+    }
     case 'email': {
       const [user = '', domain = ''] = value.split('@');
       const dot = domain.lastIndexOf('.');
