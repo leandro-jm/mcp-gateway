@@ -66,6 +66,21 @@ export function isValidCuit(input: string): boolean {
   return (r === 11 ? 0 : r) === Number(d[10]);
 }
 
+/** Spanish DNI (`12345678Z`) and NIE (`X1234567L`): a mod 23 control letter, and X, Y, Z stand for 0, 1, 2. */
+const DNI_LETTERS = 'TRWAGMYFPDXBNJZSQVHLCKE';
+
+export function isValidDniNie(input: string): boolean {
+  const compact = input.replace(/[-\s]/g, '').toUpperCase();
+  const match = /^([XYZ]?)(\d{7,8})([A-Z])$/.exec(compact);
+  if (!match) return false;
+  const prefix = match[1] ?? '';
+  const digits = match[2] ?? '';
+  const letter = match[3] ?? '';
+  if (digits.length !== (prefix ? 7 : 8)) return false;
+  const number = Number(`${prefix ? 'XYZ'.indexOf(prefix) : ''}${digits}`);
+  return DNI_LETTERS[number % 23] === letter;
+}
+
 export function luhn(input: string): boolean {
   const d = onlyDigits(input);
   if (d.length < 13 || d.length > 19 || allSame(d)) return false;
@@ -133,6 +148,13 @@ export const VALUE_DETECTORS: ValueDetector[] = [
   },
   { id: 'pis', category: 'documento', pattern: /(?<![\dA-Za-z])(?:\d{3}\.\d{5}\.\d{2}-\d|\d{11})(?![\dA-Za-z])/g, validate: isValidPis },
   { id: 'cuit', category: 'documento', pattern: /(?<![\dA-Za-z-])\d{2}-\d{8}-\d(?![\dA-Za-z-])/g, validate: isValidCuit },
+  // DNI `12345678Z`, or NIE `X1234567L`, with an optional hyphen before the control letter.
+  {
+    id: 'dni',
+    category: 'documento',
+    pattern: /(?<![\dA-Za-z])(?:[XYZxyz]-?\d{7}|\d{8})-?[A-Za-z](?![\dA-Za-z])/g,
+    validate: isValidDniNie,
+  },
   { id: 'cartao', category: 'financeiro', pattern: /(?<![\dA-Za-z])(?:\d{4}[ -]?){3}\d{1,7}(?![\dA-Za-z])/g, validate: luhn },
   { id: 'iban', category: 'financeiro', pattern: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/g, validate: isValidIban },
   {

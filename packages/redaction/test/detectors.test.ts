@@ -6,6 +6,7 @@ import {
   isValidCnpj,
   isValidCpf,
   isValidCuit,
+  isValidDniNie,
   isValidIban,
   isValidPhoneBr,
   isValidPis,
@@ -186,5 +187,33 @@ describe('field-name detectors', () => {
     const dets = withSynonyms({ salario: ['valorBruto'], matricula: ['matricula'] });
     expect(detectFieldName('valor_bruto', dets)?.id).toBe('salario');
     expect(detectFieldName('matricula', dets)?.id).toBe('matricula');
+  });
+});
+
+describe('Spanish DNI and NIE', () => {
+  it('detects a valid DNI and NIE, with or without a hyphen, in either case', () => {
+    expect(ids('DNI 12345678Z del titular')).toEqual([['dni', '12345678Z']]);
+    expect(ids('dni=12345678-Z;')).toEqual([['dni', '12345678-Z']]);
+    expect(ids('NIE x1234567l')).toEqual([['dni', 'x1234567l']]);
+    expect(ids('NIE X-1234567-L')).toEqual([['dni', 'X-1234567-L']]);
+    expect(isValidDniNie('12345678Z')).toBe(true);
+    expect(isValidDniNie('x1234567l')).toBe(true);
+    expect(isValidDniNie('X-1234567-L')).toBe(true);
+  });
+
+  it('refuses a wrong control letter and a wrong length', () => {
+    expect(isValidDniNie('12345678A')).toBe(false);
+    expect(isValidDniNie('X1234567A')).toBe(false);
+    expect(isValidDniNie('1234567Z')).toBe(false);
+    expect(isValidDniNie('X12345678L')).toBe(false);
+    expect(ids('DNI 12345678A')).toEqual([]);
+  });
+
+  it('does not glue itself to a longer token, nor take a hex id or a UUID for a document', () => {
+    expect(ids('ref AB12345678Z')).toEqual([]);
+    expect(ids('pedido 123456789Z')).toEqual([]);
+    expect(ids('id 0x12345678Z')).toEqual([]);
+    expect(ids('trace 550e8400-e29b-41d4-a716-446655440000')).toEqual([]);
+    expect(ids('data 2026-03-01')).toEqual([]);
   });
 });
