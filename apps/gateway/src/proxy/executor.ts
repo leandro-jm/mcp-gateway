@@ -434,8 +434,11 @@ export class ToolExecutor {
       const binding = confirmBinding(views, rawArgs);
       if (!token || !(await this.confirmTokens.consume(ctx, tool.name, binding, token))) {
         rec.meta({ ui: { phase: 'input', view: 'plan', ...origin } });
-        // no structuredContent: it would have to match the tool output schema
+        // no structuredContent: it would have to match the tool output schema. The call did not run,
+        // so for a tool that declares one the result is an error: clients validate structuredContent
+        // against the schema and would otherwise reject the confirmation with a protocol error.
         return {
+          ...(tool.outputSchema ? { isError: true } : {}),
           content: [{ type: 'text', text: translate(msg('ui.confirmationRequired', { tool: tool.title ?? tool.name }), locale) }],
           _meta: resultUiMeta(ctx.snapshot, { views, phase: 'input', confirmToken: await this.confirmTokens.issue(ctx, tool.name, binding) }),
         };
